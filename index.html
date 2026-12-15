@@ -1,0 +1,2149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>四时令 · 国风轻桌游</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%237b3f24'/%3E%3Ctext x='32' y='43' font-size='34' text-anchor='middle' fill='%23f7ead6' font-family='serif'%3E令%3C/text%3E%3C/svg%3E">
+  <style>
+    :root {
+      --ink: #2f2118;
+      --muted: #7c6757;
+      --paper: #f6efe3;
+      --panel: #fffaf1;
+      --line: #e4d3bd;
+      --brown: #8a4f2e;
+      --brown-dark: #65351e;
+      --gold: #b98a45;
+      --green: #2e7d4f;
+      --red: #a93b32;
+      --blue: #2f6f9f;
+      --purple: #7a4a86;
+      --shadow: 0 10px 28px rgba(74, 45, 24, .12);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 12% 8%, rgba(185,138,69,.16), transparent 28rem),
+        radial-gradient(circle at 88% 18%, rgba(46,125,79,.12), transparent 26rem),
+        var(--paper);
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    }
+    button, select { font: inherit; }
+    .app { width: min(1080px, 100%); margin: 0 auto; padding: 22px 16px 40px; }
+    .hero {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .title {
+      margin: 0;
+      font-family: "STKaiti", "KaiTi", "Songti SC", serif;
+      font-size: clamp(34px, 6vw, 58px);
+      letter-spacing: .12em;
+      color: var(--brown-dark);
+      line-height: 1;
+    }
+    .subtitle { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+    .rule-btn {
+      flex: 0 0 auto;
+      min-height: 44px;
+      padding: 0 18px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255,250,241,.86);
+      color: var(--brown-dark);
+      cursor: pointer;
+    }
+    .rule-btn:hover { border-color: var(--gold); }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    .setup { max-width: 680px; margin: 34px auto; text-align: center; }
+    .setup h2 {
+      margin: 0 0 10px;
+      font-family: "STKaiti", "KaiTi", serif;
+      font-size: 30px;
+      color: var(--brown-dark);
+    }
+    .setup p { color: var(--muted); line-height: 1.8; }
+    .setup-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 22px 0;
+    }
+    select {
+      min-height: 46px;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      color: var(--ink);
+    }
+    .primary {
+      min-height: 46px;
+      padding: 0 24px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--brown);
+      color: #fff8ec;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 8px 18px rgba(138,79,46,.22);
+    }
+    .primary:hover { background: var(--brown-dark); }
+    .secondary {
+      min-height: 44px;
+      padding: 0 16px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      color: var(--brown-dark);
+      cursor: pointer;
+    }
+    .secondary:hover { border-color: var(--gold); }
+    .topbar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .switch-bar { display: grid; gap: 8px; margin-bottom: 14px; }
+    .switch-btn {
+      min-height: 46px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #fff;
+      color: var(--brown-dark);
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .switch-btn.active {
+      background: var(--brown);
+      border-color: var(--brown);
+      color: #fff8ec;
+      box-shadow: 0 8px 18px rgba(138,79,46,.22);
+    }
+    .stat {
+      background: rgba(255,255,255,.72);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      text-align: center;
+      min-width: 0;
+    }
+    .stat b { display: block; font-size: 18px; color: var(--brown-dark); }
+    .stat span { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+    .players {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .player {
+      position: relative;
+      min-height: 82px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: #fff;
+      transition: .2s;
+      overflow: hidden;
+    }
+    .player.active {
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(46,125,79,.12);
+      background: #f1faf3;
+    }
+    .player.danger { border-color: rgba(169,59,50,.45); }
+    .player-name { font-weight: 800; margin-bottom: 6px; }
+    .score { font-size: 24px; font-family: Georgia, serif; color: var(--brown-dark); }
+    .badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+    .badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: #f1e4d2;
+      color: var(--brown-dark);
+    }
+    .badge.skip { background: #f8d9d5; color: var(--red); }
+    .badge.extra { background: #e5f6e9; color: var(--green); }
+    .badge.immune { background: #d9edf8; color: var(--blue); }
+    .table {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .deck-box {
+      text-align: center;
+      padding: 14px;
+      border: 1px dashed var(--gold);
+      border-radius: 16px;
+      background: rgba(255,255,255,.55);
+    }
+    .deck-box strong { display: block; font-size: 28px; color: var(--brown-dark); }
+    .deck-box span { color: var(--muted); font-size: 13px; }
+    .season-token {
+      width: 92px;
+      height: 126px;
+      margin: 0 auto;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      font-family: "STKaiti", "KaiTi", serif;
+      font-size: 42px;
+      font-weight: 900;
+      color: #fff8df;
+      background: linear-gradient(145deg, #b98a63, #7c5232);
+      text-shadow: 0 2px 0 rgba(54, 28, 10, .42), 0 0 12px rgba(255, 244, 196, .72);
+      box-shadow: 0 10px 20px rgba(0,0,0,.16);
+    }
+    .season-春 { background: linear-gradient(145deg, #69b978, #2e7d4f); }
+    .season-夏 { background: linear-gradient(145deg, #e47768, #a93b32); }
+    .season-秋 { background: linear-gradient(145deg, #d6a94e, #947024); }
+    .season-冬 { background: linear-gradient(145deg, #6aa9d1, #2f6f9f); }
+    .hint {
+      min-height: 24px;
+      margin: 0 0 12px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .hand {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 14px 4px 18px;
+      min-height: 154px;
+      align-items: flex-end;
+    }
+    .card {
+      flex: 0 0 82px;
+      width: 82px;
+      height: 118px;
+      border: 1px solid rgba(74,45,24,.16);
+      border-radius: 13px;
+      padding: 9px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+      transition: transform .16s, box-shadow .16s;
+      box-shadow: 0 5px 12px rgba(74,45,24,.13);
+      background: #fff;
+    }
+    .card:hover { transform: translateY(-6px); }
+    .card.selected {
+      transform: translateY(-16px);
+      box-shadow: 0 14px 24px rgba(74,45,24,.24);
+      outline: 3px solid rgba(185,138,69,.55);
+    }
+    .card .big {
+      font-family: "STKaiti", "KaiTi", serif;
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .card .small { font-size: 11px; opacity: .78; text-align: center; line-height: 1.35; }
+    .card.spring { background: #e5f6e9; color: var(--green); }
+    .card.summer { background: #fde6e2; color: var(--red); }
+    .card.autumn { background: #f8edcf; color: #806018; }
+    .card.winter { background: #e2f1fa; color: var(--blue); }
+    .card.buff { background: #e1f7fb; color: #176d7e; }
+    .card.harm { background: #f8e4f1; color: #8b2f68; }
+    .card.king { background: #f2e4f8; color: var(--purple); }
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .actions button {
+      min-height: 46px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--brown-dark);
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .actions button:hover { border-color: var(--gold); background: #fff8ec; }
+    .actions .end { background: var(--brown); color: #fff8ec; border-color: var(--brown); }
+    .actions .end:hover { background: var(--brown-dark); }
+    .log {
+      height: 178px;
+      overflow-y: auto;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #fff8ec;
+      border: 1px solid #efe0cb;
+      font-size: 14px;
+      line-height: 1.75;
+    }
+    .log p { margin: 0 0 5px; }
+    .modal-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      place-items: center;
+      padding: 18px;
+      background: rgba(47,33,24,.48);
+    }
+    .modal-mask.show { display: grid; }
+    .modal {
+      width: min(680px, 100%);
+      max-height: 86vh;
+      overflow-y: auto;
+      background: var(--panel);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.28);
+    }
+    .modal h3 { margin: 0 0 14px; font-family: "STKaiti", "KaiTi", serif; font-size: 28px; color: var(--brown-dark); }
+    .modal h4 { margin: 18px 0 8px; color: var(--brown-dark); }
+    .modal p, .modal li { color: #514033; line-height: 1.8; font-size: 14px; }
+    .modal ul { padding-left: 22px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+    #fireworks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
+    #scoreFx {
+      position: fixed;
+      left: 50%;
+      top: 38%;
+      z-index: 45;
+      width: min(86vw, 520px);
+      pointer-events: none;
+      text-align: center;
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(.82);
+    }
+    #scoreFx.show { animation: scorePop 1.55s cubic-bezier(.2,.9,.25,1) forwards; }
+    #scoreFx .fx-title {
+      font-family: "STKaiti", "KaiTi", serif;
+      font-size: clamp(38px, 8vw, 68px);
+      font-weight: 900;
+      letter-spacing: .08em;
+      color: #fff3bf;
+      text-shadow: 0 3px 0 rgba(83,42,12,.55), 0 0 18px rgba(255,196,72,.95), 0 0 34px rgba(255,126,72,.55);
+    }
+    #scoreFx .fx-sub {
+      margin-top: 8px;
+      font-family: "STKaiti", "KaiTi", serif;
+      font-size: clamp(18px, 3.4vw, 28px);
+      font-weight: 700;
+      color: #fff8e6;
+      text-shadow: 0 2px 0 rgba(70,35,12,.6), 0 0 12px rgba(255,214,128,.8);
+    }
+    @keyframes scorePop {
+      0% { opacity: 0; transform: translate(-50%, -42%) scale(.72) rotate(-2deg); }
+      16% { opacity: 1; transform: translate(-50%, -50%) scale(1.08) rotate(0); }
+      28% { transform: translate(-50%, -50%) scale(1); }
+      72% { opacity: 1; transform: translate(-50%, -56%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -72%) scale(.96); }
+    }
+    .result { text-align: center; }
+    .result .winner {
+      font-family: "STKaiti", "KaiTi", serif;
+      font-size: clamp(34px, 7vw, 54px);
+      color: var(--red);
+      margin: 12px 0;
+    }
+    .score-table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+    .score-table th, .score-table td { padding: 10px; border-bottom: 1px solid var(--line); text-align: center; }
+    .score-table th { color: var(--muted); font-weight: 700; }
+    /* ===== 联机 UI ===== */
+    .mode-tabs {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 18px 0 6px;
+    }
+    .mode-tab {
+      min-height: 42px;
+      padding: 0 18px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #fff;
+      color: var(--brown-dark);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mode-tab.active {
+      background: var(--brown);
+      border-color: var(--brown);
+      color: #fff8ec;
+    }
+    .mode-pane { display: none; margin-top: 16px; }
+    .mode-pane.active { display: block; }
+    .field {
+      min-height: 46px;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      color: var(--ink);
+      text-align: center;
+      letter-spacing: .18em;
+      font-weight: 800;
+      width: 150px;
+      text-transform: uppercase;
+    }
+    .room-code {
+      font-family: "STKaiti", "KaiTi", serif;
+      font-size: 40px;
+      letter-spacing: .28em;
+      color: var(--brown-dark);
+      margin: 6px 0;
+    }
+    .room-link {
+      display: block;
+      width: 100%;
+      max-width: 460px;
+      margin: 10px auto;
+      padding: 10px 12px;
+      border: 1px dashed var(--gold);
+      border-radius: 12px;
+      background: rgba(255,255,255,.7);
+      color: var(--brown);
+      font-size: 13px;
+      word-break: break-all;
+    }
+    .seat-list {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin: 14px 0;
+    }
+    .seat {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #f1e4d2;
+      color: var(--brown-dark);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .seat.empty { background: #fff; border: 1px dashed var(--line); color: var(--muted); font-weight: 500; }
+    .seat.me { background: #e5f6e9; color: var(--green); }
+    .net-status {
+      margin: 12px 0;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(255,255,255,.7);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    .net-status.error { background: #fdeceb; border-color: rgba(169,59,50,.35); color: var(--red); }
+    .net-status.ok { background: #edf9f0; border-color: rgba(46,125,79,.3); color: var(--green); }
+    .room-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border: 1px dashed var(--gold);
+      border-radius: 14px;
+      background: rgba(255,255,255,.6);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .room-bar b { color: var(--brown-dark); letter-spacing: .12em; }
+    .seat-tip { font-size: 13px; color: var(--muted); }
+    .waiting-veil {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: none;
+      place-items: center;
+      background: rgba(47,33,24,.42);
+      color: #fff8ec;
+      font-size: 15px;
+      text-align: center;
+      line-height: 1.9;
+      padding: 20px;
+    }
+    .waiting-veil.show { display: grid; }
+    .card:disabled { opacity: .55; cursor: not-allowed; }
+    .actions button:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
+    @media (max-width: 760px) {
+      .app { padding: 14px 10px 28px; }
+      .hero { align-items: flex-start; }
+      .topbar {
+        grid-template-columns: minmax(0, 1fr) minmax(0, .82fr) minmax(0, 1.3fr);
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      .stat { padding: 8px 6px; border-radius: 12px; }
+      .stat b { font-size: 14px; line-height: 1.25; word-break: break-word; }
+      .stat:last-child b { font-size: 11px; line-height: 1.3; letter-spacing: -.2px; }
+      .stat span { margin-top: 2px; font-size: 10px; letter-spacing: 0; }
+      .switch-bar {
+        display: flex !important;
+        gap: 8px;
+        overflow-x: auto;
+        padding-bottom: 6px;
+        margin-bottom: 10px;
+      }
+      .switch-btn {
+        flex: 0 0 auto;
+        min-width: 104px;
+        padding: 0 14px;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .players { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .table {
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      .deck-box { padding: 8px 4px; border-radius: 12px; }
+      .deck-box strong { font-size: 20px; }
+      .deck-box span { font-size: 11px; }
+      .season-token { width: 62px; height: 86px; font-size: 30px; }
+      .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .actions .end { grid-column: span 2; }
+      .card { flex-basis: 72px; width: 72px; height: 106px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="hero">
+      <div>
+        <h1 class="title">四时令</h1>
+        <p class="subtitle">凑时令、打节气、抢气运。2–4 人本地轮玩，先到 100 分获胜。</p>
+      </div>
+      <button class="rule-btn" id="openRules" type="button">查看规则</button>
+    </header>
+
+    <section class="panel setup" id="setupPanel">
+      <h2>开局设置</h2>
+
+      <div class="mode-tabs" id="modeTabs">
+        <button class="mode-tab active" data-mode="local" type="button">本地热座</button>
+        <button class="mode-tab" data-mode="host" type="button">创建联机房间</button>
+        <button class="mode-tab" data-mode="join" type="button">加入房间</button>
+      </div>
+
+      <div class="mode-pane active" id="paneLocal">
+        <p>同一台设备轮流操作。开局后可通过页面顶部的玩家标签切换当前视角；当前玩家结束回合后会自动轮到下一位。</p>
+        <div class="setup-row">
+          <label for="playerCount">玩家人数</label>
+          <select id="playerCount">
+            <option value="2">2 人</option>
+            <option value="3">3 人</option>
+            <option value="4" selected>4 人</option>
+          </select>
+          <button class="primary" id="startBtn" type="button">开始对局</button>
+        </div>
+      </div>
+
+      <div class="mode-pane" id="paneHost">
+        <p>你担任房主，把房间码或链接发给朋友。房主设备要一直开着页面，其他人才能连上。</p>
+        <div class="setup-row">
+          <label for="hostCount">人数</label>
+          <select id="hostCount">
+            <option value="2">2 人</option>
+            <option value="3">3 人</option>
+            <option value="4" selected>4 人</option>
+          </select>
+          <input class="field" id="hostName" maxlength="6" placeholder="你的昵称">
+          <button class="primary" id="createRoomBtn" type="button">创建房间</button>
+        </div>
+        <div id="hostRoomBox" hidden>
+          <div class="room-code" id="roomCodeText">—</div>
+          <div class="seat-tip">把下面的链接发给朋友，对方打开自动填好房间码</div>
+          <div class="room-link" id="roomLink"></div>
+          <div class="seat-list" id="hostSeatList"></div>
+          <button class="primary" id="hostStartBtn" type="button" disabled>等待玩家加入…</button>
+        </div>
+        <div class="net-status" id="hostStatus">尚未创建房间。</div>
+      </div>
+
+      <div class="mode-pane" id="paneJoin">
+        <p id="joinIntro">输入房主给你的 4 位房间码，加入后各自只看到自己的手牌。</p>
+        <div class="setup-row">
+          <input class="field" id="joinCode" maxlength="4" placeholder="房间码">
+          <input class="field" id="joinName" maxlength="6" placeholder="你的昵称">
+          <button class="primary" id="joinBtn" type="button">加入房间</button>
+        </div>
+        <div class="net-status" id="joinStatus">尚未加入房间。</div>
+      </div>
+    </section>
+
+    <main id="gamePanel" hidden>
+      <div class="room-bar" id="roomBar" hidden>
+        房间码 <b id="roomBarCode">—</b>
+        <span id="roomBarSeat">—</span>
+        <button class="secondary" id="leaveBtn" type="button" style="min-height:34px;padding:0 12px;">退出房间</button>
+      </div>
+      <div class="topbar">
+        <div class="stat"><b id="turnText">—</b><span>当前回合</span></div>
+        <div class="stat"><b id="deckText">0</b><span>牌堆剩余</span></div>
+        <div class="stat"><b id="phaseText">摸牌 / 组令 / 节气</b><span>行动提示</span></div>
+      </div>
+
+      <div class="switch-bar" id="switchBar"></div>
+
+      <section class="panel">
+        <div class="players" id="playersBox"></div>
+      </section>
+
+      <section class="panel">
+        <div class="table">
+          <div class="deck-box">
+            <strong id="deckBig">0</strong>
+            <span>时令牌堆</span>
+          </div>
+          <div class="season-token" id="mainSeasonToken">春</div>
+          <div class="deck-box">
+            <strong id="handCount">0</strong>
+            <span>当前手牌</span>
+          </div>
+        </div>
+        <p class="hint" id="hintText">先点“摸牌”，再选择手牌组成时令组合；也可以选中一张节气牌发动效果。</p>
+        <div class="hand" id="handBox" aria-label="当前玩家手牌"></div>
+        <div class="actions">
+          <button id="drawBtn" type="button">摸牌</button>
+          <button id="comboBtn" type="button">组令计分</button>
+          <button id="skillBtn" type="button">节气效果</button>
+          <button id="endBtn" class="end" type="button">结束回合</button>
+          <button id="restartBtn" type="button">重新开局</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="log" id="logBox" aria-live="polite"></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-mask" id="rulesModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+      <h3 id="rulesTitle">四时令玩法</h3>
+      <p>每回合按“摸牌 → 组令 → 节气效果 → 结束回合”进行。手牌上限 7 张，结束时超出的牌会自动弃掉。</p>
+      <h4>基础组合</h4>
+      <ul>
+        <li>双同令：两张同季节牌，8 分。</li>
+        <li>三同令：三张同季节牌，10 分。</li>
+        <li>节气对子：两张相同节气牌，12 分。</li>
+        <li>逆岁寒：秋、冬各一张，18 分。</li>
+        <li>四季轮回：春、夏、秋、冬各一张，25 分。</li>
+        <li>四时归一：四季各一张，再加一张至节气王牌，60 分。</li>
+      </ul>
+      <p>若组合包含本局主时令，额外 +5 分；小暑可让下一次组令得分 ×1.5。小寒会封锁下一位对手，使其本回合不能打出 25 分及以上的组合。</p>
+      <h4>节气效果</h4>
+      <ul>
+        <li>雨水补 2 张，谷雨获得一次额外摸牌机会（摸完即结束，不延长回合），霜降补 3 张，大暑拿牌堆顶 1 张，春分重摸等量手牌。</li>
+        <li>惊蛰让下一位玩家跳过回合；立秋扣除其他玩家最近一次组令实际获得的分数，不影响更早的历史得分；小寒封锁下一位对手的高分组合。</li>
+        <li>大寒与下一位玩家交换一张手牌；白露随机弃掉一名对手的一张手牌。</li>
+        <li>冬至获得一次免疫，可抵消惊蛰、立秋、大寒、白露等干扰。</li>
+        <li>夏至获得一次「无懈可击」，可抵消一次秋分的立即结算。</li>
+        <li>秋分立即结算并结束本局；若有玩家持有夏至的「无懈可击」，则消耗该标记并取消本次结算。</li>
+      </ul>
+      <p>牌堆抽空后，所有玩家再完成最后一轮行动；任意玩家先到 100 分也会立即获胜。</p>
+      <div class="modal-actions">
+        <button class="primary" id="closeRules" type="button">知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-mask" id="resultModal">
+    <div class="modal result">
+      <h3>本局结算</h3>
+      <div class="winner" id="winnerText">—</div>
+      <table class="score-table">
+        <thead><tr><th>玩家</th><th>最终分数</th></tr></thead>
+        <tbody id="resultBody"></tbody>
+      </table>
+      <div class="modal-actions">
+        <button class="primary" id="againBtn" type="button">再来一局</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="waiting-veil" id="waitingVeil"><div id="waitingText">等待房主开始对局…</div></div>
+
+  <div id="scoreFx" aria-live="polite">
+    <div class="fx-title" id="fxTitle"></div>
+    <div class="fx-sub" id="fxSub"></div>
+  </div>
+
+  <canvas id="fireworks" aria-hidden="true"></canvas>
+
+  <script>
+    const SEASONS = [
+      { name: '春', type: 'season', cls: 'spring', desc: '生发' },
+      { name: '夏', type: 'season', cls: 'summer', desc: '炽盛' },
+      { name: '秋', type: 'season', cls: 'autumn', desc: '敛收' },
+      { name: '冬', type: 'season', cls: 'winter', desc: '藏守' }
+    ];
+
+    const BUFFS = [
+      { name: '雨水', type: 'buff', cls: 'buff', desc: '补两张' },
+      { name: '谷雨', type: 'buff', cls: 'buff', desc: '再行动' },
+      { name: '小暑', type: 'buff', cls: 'buff', desc: '得分×1.5' },
+      { name: '大暑', type: 'buff', cls: 'buff', desc: '摸顶牌' },
+      { name: '白露', type: 'buff', cls: 'buff', desc: '弃对手牌' },
+      { name: '霜降', type: 'buff', cls: 'buff', desc: '补三张' }
+    ];
+
+    const HARMS = [
+      { name: '惊蛰', type: 'harm', cls: 'harm', desc: '跳过回合' },
+      { name: '立秋', type: 'harm', cls: 'harm', desc: '扣除最近组令分' },
+      { name: '小寒', type: 'harm', cls: 'harm', desc: '封锁大牌' },
+      { name: '大寒', type: 'harm', cls: 'harm', desc: '交换手牌' }
+    ];
+
+    const KINGS = [
+      { name: '春分', type: 'king', cls: 'king', desc: '重摸手牌' },
+      { name: '夏至', type: 'king', cls: 'king', desc: '无懈可击' },
+      { name: '秋分', type: 'king', cls: 'king', desc: '立即结算' },
+      { name: '冬至', type: 'king', cls: 'king', desc: '免疫干扰' }
+    ];
+
+    let state = null;
+    let cardSeq = 0;
+    let selected = new Set();
+    let logLines = [];
+    let fxSeq = 0;
+    let fxTitle = '';
+    let lastRemoteFx = 0;
+
+    const net = {
+      mode: 'local',      // local | host | client
+      myIndex: 0,
+      room: '',
+      mqtt: null,
+      cid: '',
+      seatByCid: {},
+      occupied: false,
+      total: 2,
+      names: [],
+      connected: false
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function makeDeck() {
+      const deck = [];
+      const add = (def, count) => {
+        for (let i = 0; i < count; i++) {
+          deck.push({ ...def, id: 'card-' + (++cardSeq) });
+        }
+      };
+      SEASONS.forEach((s) => add(s, 12));
+      [...BUFFS, ...HARMS, ...KINGS].forEach((c) => add(c, 2));
+      return shuffle(deck);
+    }
+
+    function startGame(count, names) {
+      stopFireworks();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      const total = count || Number($('playerCount').value);
+      const deck = makeDeck();
+      const displayNames = (names && names.length === total)
+        ? names
+        : Array.from({ length: total }, (_, i) => '玩家' + (i + 1));
+
+      const players = displayNames.map((n) => ({
+        name: n,
+        score: 0,
+        hand: [],
+        immune: false,
+        skip: false,
+        lastGained: 0,
+        equinoxShield: false,
+        extraDraws: 0,
+        highLocked: false,
+        multiplier: 1
+      }));
+
+      players.forEach((p) => {
+        for (let i = 0; i < 7 && deck.length; i++) p.hand.push(deck.shift());
+      });
+
+      // 主时令必须是四季之一：从牌堆里取第一张季节牌
+      const seasonIdx = deck.findIndex((c) => c.type === 'season');
+      const mainSeason = seasonIdx >= 0 ? deck.splice(seasonIdx, 1)[0] : { name: '春', type: 'season', cls: 'spring', desc: '' };
+
+      state = {
+        players,
+        deck,
+        mainSeason,
+        turn: 0,
+        hasDrawn: false,
+        finalRound: false,
+        finalTurnsLeft: 0,
+        over: false
+      };
+      selected = new Set();
+
+      $('setupPanel').hidden = true;
+      $('gamePanel').hidden = false;
+      $('resultModal').classList.remove('show');
+      $('logBox').innerHTML = '';
+      logLines = [];
+      $('waitingVeil').classList.remove('show');
+
+      if (net.mode !== 'local') {
+        $('roomBar').hidden = false;
+        $('roomBarCode').textContent = net.room;
+        $('roomBarSeat').textContent = '你是 ' + players[net.myIndex].name;
+        $('switchBar').style.display = 'none';
+      } else {
+        $('roomBar').hidden = true;
+        $('switchBar').style.display = '';
+      }
+
+      log('开局：本局主时令为「' + state.mainSeason.name + '」，同季节组合额外 +5 分。');
+      render();
+    }
+
+    function currentPlayer() {
+      return state.players[state.turn];
+    }
+
+    function switchView(index) {
+      if (net.mode !== 'local') return;
+      if (!state || state.over || index === state.turn) return;
+      state.turn = index;
+      selected = new Set();
+      state.hasDrawn = false;
+      render();
+    }
+
+    function log(text) {
+      const box = $('logBox');
+      if (!box) return;
+      const p = document.createElement('p');
+      p.textContent = text;
+      box.appendChild(p);
+      box.scrollTop = box.scrollHeight;
+      logLines.push(text);
+      if (logLines.length > 160) logLines.splice(0, logLines.length - 160);
+    }
+
+    function selectedCards() {
+      const p = currentPlayer();
+      return p.hand.filter((c) => selected.has(c.id));
+    }
+
+    function evaluateCombo(cards) {
+      const seasons = cards.filter((c) => c.type === 'season');
+      const kings = cards.filter((c) => c.type === 'king');
+      const names = seasons.map((c) => c.name);
+      const unique = new Set(names);
+      const countMap = {};
+      names.forEach((n) => { countMap[n] = (countMap[n] || 0) + 1; });
+
+      const candidates = [];
+
+      if (cards.length === 2 && seasons.length === 2 &&
+          Object.values(countMap).some((n) => n === 2)) {
+        candidates.push({ name: '双同令', score: 8 });
+      }
+
+      if (Object.values(countMap).some((n) => n >= 3)) {
+        candidates.push({ name: '三同令', score: 10 });
+      }
+
+      const jieqiCards = cards.filter((c) => c.type !== 'season');
+      const jieqiCount = {};
+      jieqiCards.forEach((c) => {
+        jieqiCount[c.name] = (jieqiCount[c.name] || 0) + 1;
+      });
+      if (cards.length === 2 && jieqiCards.length === 2 &&
+          Object.values(jieqiCount).some((n) => n === 2)) {
+        candidates.push({ name: '节气对子', score: 12 });
+      }
+
+      if (unique.has('秋') && unique.has('冬')) {
+        candidates.push({ name: '逆岁寒', score: 18 });
+      }
+
+      if (['春', '夏', '秋', '冬'].every((n) => unique.has(n))) {
+        candidates.push({ name: '四季轮回', score: 25 });
+      }
+
+      if (['春', '夏', '秋', '冬'].every((n) => unique.has(n)) && kings.length > 0) {
+        candidates.push({ name: '四时归一', score: 60 });
+      }
+
+      if (!candidates.length) {
+        return { valid: false, name: '未形成有效组合', score: 0 };
+      }
+
+      candidates.sort((a, b) => b.score - a.score);
+      const best = candidates[0];
+      let score = best.score;
+
+      if (cards.some((c) => c.name === state.mainSeason.name)) score += 5;
+
+      if (currentPlayer().highLocked && score >= 25) {
+        return { valid: false, name: '小寒封禁：你本回合不能打出 25 分及以上组合', score: 0 };
+      }
+
+      return { valid: true, name: best.name, score };
+    }
+
+    function drawCard() {
+      if (state.over) return;
+      const p = currentPlayer();
+      const usingExtra = state.hasDrawn && p.extraDraws > 0;
+      if (state.hasDrawn && !usingExtra) {
+        log('本回合已经摸过牌。');
+        return;
+      }
+      if (!state.deck.length) {
+        log('牌堆已空，进入最后一轮，不能再摸牌。');
+        return;
+      }
+      const card = state.deck.shift();
+      p.hand.push(card);
+      if (usingExtra) {
+        p.extraDraws--;
+        log(p.name + ' 摸了一张「' + card.name + '」，本次为谷雨带来的额外摸牌，额外机会已用完。');
+      } else {
+        state.hasDrawn = true;
+        log(p.name + ' 摸了一张「' + card.name + '」。');
+      }
+      render();
+    }
+
+    function makeCombo() {
+      if (state.over) return;
+      const p = currentPlayer();
+      const cards = selectedCards();
+      if (!cards.length) {
+        log('请先选择要组成组合的手牌。');
+        $('hintText').textContent = '请先选择要组成组合的手牌。';
+        return;
+      }
+
+      const result = evaluateCombo(cards);
+      if (!result.valid) {
+        log(result.name);
+        $('hintText').textContent = result.name;
+        return;
+      }
+
+      const ids = new Set(cards.map((c) => c.id));
+      p.hand = p.hand.filter((c) => !ids.has(c.id));
+
+      let gained = result.score;
+      if (p.multiplier > 1) {
+        gained = Math.round(gained * p.multiplier);
+        p.multiplier = 1;
+      }
+
+      p.score += gained;
+      p.lastGained = gained;
+      selected.clear();
+      log(p.name + ' 打出【' + result.name + '】，获得 ' + gained + ' 分。');
+      showScoreFx(result.name);
+
+      if (p.score >= 100) {
+        finishGame(p);
+        return;
+      }
+      render();
+    }
+
+    function consumeImmune(targetIndex, effectName) {
+      const target = state.players[targetIndex];
+      if (target.immune) {
+        target.immune = false;
+        log(target.name + ' 的冬至免疫生效，抵消了「' + effectName + '」。');
+        return true;
+      }
+      return false;
+    }
+
+    function useSkill() {
+      if (state.over) return;
+      const p = currentPlayer();
+      const cards = selectedCards();
+      if (cards.length !== 1) {
+        log('节气效果需要单独选择一张功能牌。');
+        return;
+      }
+
+      const card = cards[0];
+      if (card.type === 'season') {
+        log('这是季节牌，请用“组令计分”打出。');
+        return;
+      }
+
+      const id = card.id;
+      p.hand = p.hand.filter((c) => c.id !== id);
+      selected.clear();
+
+      const nextIndex = (state.turn + 1) % state.players.length;
+      const nextPlayer = state.players[nextIndex];
+      let effectHint = '';
+      let effectApplied = true;
+
+      switch (card.name) {
+        case '雨水':
+          drawToHand(p, 2);
+          log('雨水润泽：' + p.name + ' 补两张牌。');
+          break;
+        case '谷雨':
+          p.extraDraws = (p.extraDraws || 0) + 1;
+          effectHint = '谷雨生效：' + p.name + ' 获得一次额外摸牌机会，摸完即结束。';
+          log(effectHint);
+          break;
+        case '霜降':
+          drawToHand(p, 3);
+          log('霜降降临：' + p.name + ' 补三张牌。');
+          break;
+        case '大暑':
+          if (state.deck.length) {
+            p.hand.push(state.deck.shift());
+            log('大暑：' + p.name + ' 直接拿走牌堆顶一张牌。');
+          } else {
+            log('大暑：牌堆已空，没有牌可拿。');
+          }
+          break;
+        case '春分': {
+          const count = p.hand.length;
+          p.hand = [];
+          drawToHand(p, count);
+          log('春分轮转：' + p.name + ' 重摸 ' + count + ' 张牌。');
+          break;
+        }
+        case '小暑':
+          p.multiplier = Math.max(p.multiplier, 1.5);
+          effectHint = '小暑生效：下一次组令得分 ×1.5。';
+          log(effectHint);
+          break;
+        case '夏至':
+          p.equinoxShield = true;
+          effectHint = '夏至生效：' + p.name + ' 获得「无懈可击」，可抵消一次秋分结算。';
+          log(effectHint);
+          break;
+        case '惊蛰':
+          if (!consumeImmune(nextIndex, '惊蛰')) {
+            nextPlayer.skip = true;
+            log('惊蛰雷动：' + nextPlayer.name + ' 下回合跳过。');
+          }
+          break;
+        case '立秋': {
+          let blocked = 0;
+          let affected = 0;
+          let noRecentScore = 0;
+          state.players.forEach((pl, idx) => {
+            if (idx === state.turn) return;
+            if (consumeImmune(idx, '立秋')) {
+              blocked++;
+              return;
+            }
+            const deduction = Math.min(pl.lastGained || 0, pl.score);
+            if (deduction > 0) {
+              pl.score -= deduction;
+              pl.lastGained = 0;
+              affected++;
+              log('立秋生效：扣除 ' + pl.name + ' 最近一次组令所得的 ' + deduction + ' 分，更早的历史得分不变。');
+            } else {
+              noRecentScore++;
+              log('立秋未扣除 ' + pl.name + ' 的分数：该玩家没有可扣除的最近一次组令得分。');
+            }
+          });
+          if (blocked) log('有玩家用冬至抵消了立秋效果。');
+          effectHint = affected
+            ? '立秋生效：已扣除 ' + affected + ' 名对手最近一次组令的得分。'
+            : (noRecentScore ? '立秋没有可扣除的最近一次组令得分。' : '立秋没有生效：对手均处于免疫状态。');
+          break;
+        }
+        case '小寒':
+          nextPlayer.highLocked = true;
+          effectHint = '小寒封令：' + nextPlayer.name + ' 下回合不能打出 25 分及以上组合。';
+          log(effectHint);
+          break;
+        case '大寒':
+          if (!consumeImmune(nextIndex, '大寒')) {
+            if (p.hand.length && nextPlayer.hand.length) {
+              const a = p.hand.splice(Math.floor(Math.random() * p.hand.length), 1)[0];
+              const b = nextPlayer.hand.splice(Math.floor(Math.random() * nextPlayer.hand.length), 1)[0];
+              p.hand.push(b);
+              nextPlayer.hand.push(a);
+              log('大寒交换：' + p.name + ' 与 ' + nextPlayer.name + ' 各交换一张手牌。');
+            } else {
+              log('大寒：双方手牌不足，交换未生效。');
+            }
+          }
+          break;
+        case '白露': {
+          const opponents = state.players
+            .map((pl, idx) => ({ pl, idx }))
+            .filter((x) => x.idx !== state.turn && x.pl.hand.length);
+          if (!opponents.length) {
+            effectHint = '白露：当前没有可弃牌的对手。';
+            log(effectHint);
+          } else {
+            const target = opponents[Math.floor(Math.random() * opponents.length)];
+            if (consumeImmune(target.idx, '白露')) {
+              effectHint = target.pl.name + ' 的冬至免疫抵消了白露。';
+            } else {
+              const removed = target.pl.hand.splice(Math.floor(Math.random() * target.pl.hand.length), 1)[0];
+              state.flashIndex = target.idx;
+              effectHint = '白露生效：' + target.pl.name + ' 弃掉「' + removed.name + '」。';
+              log(effectHint);
+              setTimeout(() => {
+                if (state) {
+                  state.flashIndex = null;
+                  render();
+                }
+              }, 1400);
+            }
+          }
+          break;
+        }
+        case '冬至':
+          p.immune = true;
+          log('冬至守藏：' + p.name + ' 获得一次干扰免疫。');
+          break;
+        case '秋分': {
+          let shieldIndex = state.players.findIndex((pl, idx) => idx === state.turn && pl.equinoxShield);
+          if (shieldIndex < 0) {
+            shieldIndex = state.players.findIndex((pl) => pl.equinoxShield);
+          }
+
+          if (shieldIndex >= 0) {
+            const shieldPlayer = state.players[shieldIndex];
+            shieldPlayer.equinoxShield = false;
+            effectHint = '无懈可击：' + shieldPlayer.name + ' 抵消了本次秋分结算。';
+            log(effectHint);
+            break;
+          }
+
+          log('秋分收官：本局立即结算。');
+          showScoreFx('秋分');
+          finishGame(null);
+          return;
+        }
+        default:
+          effectApplied = false;
+          effectHint = '「' + card.name + '」需要满足对应节气触发条件后才能生效；当前未满足触发条件。';
+          log(effectHint);
+      }
+
+      render();
+      if (effectHint) $('hintText').textContent = effectHint;
+      if (effectApplied) {
+        const fxTitle = card.name === '夏至' ? '无懈可击' : card.name;
+        showScoreFx(fxTitle);
+      }
+    }
+
+    function drawToHand(player, count) {
+      for (let i = 0; i < count && state.deck.length; i++) {
+        player.hand.push(state.deck.shift());
+      }
+    }
+
+    function advanceTurn() {
+      let guard = 0;
+      do {
+        state.turn = (state.turn + 1) % state.players.length;
+        guard++;
+        if (state.players[state.turn].skip) {
+          state.players[state.turn].skip = false;
+          log(state.players[state.turn].name + ' 被惊蛰影响，跳过本回合。');
+        } else {
+          break;
+        }
+      } while (guard < state.players.length + 1);
+
+      state.hasDrawn = false;
+      selected.clear();
+    }
+
+    function endTurn() {
+      if (state.over) return;
+      const p = currentPlayer();
+
+      while (p.hand.length > 7) {
+        const removed = p.hand.pop();
+        log(p.name + ' 手牌超过 7 张，自动弃掉「' + removed.name + '」。');
+      }
+
+      p.extraDraws = 0;
+
+      if (!state.finalRound && state.deck.length === 0) {
+        state.finalRound = true;
+        state.finalTurnsLeft = state.players.length;
+        log('牌堆已空，进入最后一轮，所有人完成行动后结算。');
+      }
+
+      if (state.finalRound) {
+        state.finalTurnsLeft--;
+        if (state.finalTurnsLeft <= 0) {
+          finishGame(null);
+          return;
+        }
+      }
+
+      p.highLocked = false;
+      advanceTurn();
+      render();
+    }
+
+    let fireworkFrame = null;
+    let fireworkAudioCtx = null;
+    let fireworkNoiseBuffer = null;
+
+    function stopFireworks() {
+      if (fireworkFrame) cancelAnimationFrame(fireworkFrame);
+      fireworkFrame = null;
+      const canvas = $('fireworks');
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    function ensureFireworkAudio() {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return null;
+      if (!fireworkAudioCtx) {
+        fireworkAudioCtx = new AudioCtor();
+        const length = Math.floor(fireworkAudioCtx.sampleRate * 0.7);
+        fireworkNoiseBuffer = fireworkAudioCtx.createBuffer(1, length, fireworkAudioCtx.sampleRate);
+        const data = fireworkNoiseBuffer.getChannelData(0);
+        for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      if (fireworkAudioCtx.state === 'suspended') fireworkAudioCtx.resume();
+      return fireworkAudioCtx;
+    }
+
+    function playFireworkBoom() {
+      const ctx = ensureFireworkAudio();
+      if (!ctx || !fireworkNoiseBuffer) return;
+      const now = ctx.currentTime;
+
+      const osc = ctx.createOscillator();
+      const oscGain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(115 + Math.random() * 35, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.42);
+      oscGain.gain.setValueAtTime(0.0001, now);
+      oscGain.gain.exponentialRampToValueAtTime(0.22, now + 0.018);
+      oscGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.52);
+      osc.connect(oscGain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.55);
+
+      const noise = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      const noiseGain = ctx.createGain();
+      noise.buffer = fireworkNoiseBuffer;
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1200, now);
+      filter.frequency.exponentialRampToValueAtTime(180, now + 0.45);
+      noiseGain.gain.setValueAtTime(0.0001, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.16, now + 0.012);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+      noise.connect(filter).connect(noiseGain).connect(ctx.destination);
+      noise.start(now);
+      noise.stop(now + 0.5);
+
+      for (let i = 0; i < 5; i++) {
+        const crackle = ctx.createBufferSource();
+        const crackleFilter = ctx.createBiquadFilter();
+        const crackleGain = ctx.createGain();
+        const start = now + 0.12 + Math.random() * 0.38;
+        crackle.buffer = fireworkNoiseBuffer;
+        crackleFilter.type = 'highpass';
+        crackleFilter.frequency.value = 1800 + Math.random() * 1800;
+        crackleGain.gain.setValueAtTime(0.0001, start);
+        crackleGain.gain.exponentialRampToValueAtTime(0.035 + Math.random() * 0.025, start + 0.008);
+        crackleGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.055);
+        crackle.connect(crackleFilter).connect(crackleGain).connect(ctx.destination);
+        crackle.start(start);
+        crackle.stop(start + 0.07);
+      }
+    }
+
+    function startFireworks() {
+      const canvas = $('fireworks');
+      if (!canvas) return;
+      stopFireworks();
+
+      const ctx = canvas.getContext('2d');
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const particles = [];
+      const rockets = [];
+      const startedAt = performance.now();
+      const duration = 5600;
+      let nextLaunch = 0;
+
+      function addParticle(x, y, angle, speed, hue, options) {
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          decay: options.decay || (0.008 + Math.random() * 0.01),
+          hue: hue + (Math.random() * 24 - 12),
+          size: options.size || (1.8 + Math.random() * 1.8),
+          gravity: options.gravity || 0.045,
+          drag: options.drag || 0.985,
+          sparkle: Math.random() < 0.28
+        });
+      }
+
+      function explode(x, y) {
+        playFireworkBoom();
+        const hue = Math.floor(Math.random() * 360);
+        const type = Math.floor(Math.random() * 4);
+        const count = type === 3 ? 58 : 38 + Math.floor(Math.random() * 18);
+
+        if (particles.length > 360) particles.splice(0, particles.length - 360);
+
+        for (let i = 0; i < count; i++) {
+          let angle;
+          let speed;
+          if (type === 1) {
+            angle = (Math.PI * 2 * i) / count;
+            speed = 3.2 + Math.random() * 0.7;
+          } else if (type === 2) {
+            angle = Math.random() * Math.PI * 2;
+            speed = 1.2 + Math.random() * 4.4;
+          } else if (type === 3) {
+            angle = (Math.PI * 2 * i) / count + Math.random() * 0.05;
+            speed = 2.2 + Math.random() * 2.2;
+          } else {
+            angle = Math.random() * Math.PI * 2;
+            speed = 2.4 + Math.random() * 3.8;
+          }
+
+          addParticle(x, y, angle, speed, hue, {
+            decay: type === 2 ? 0.006 + Math.random() * 0.008 : 0.009 + Math.random() * 0.011,
+            gravity: type === 3 ? 0.065 : 0.045,
+            size: type === 3 ? 1.5 + Math.random() * 1.4 : 2 + Math.random() * 2
+          });
+        }
+
+        if (type === 1 || type === 3) {
+          for (let i = 0; i < 12; i++) {
+            addParticle(x, y, Math.random() * Math.PI * 2, 0.8 + Math.random() * 1.8, hue + 45, {
+              decay: 0.012 + Math.random() * 0.01,
+              gravity: 0.025,
+              size: 1.2 + Math.random() * 1.2
+            });
+          }
+        }
+      }
+
+      function launch() {
+        rockets.push({
+          x: width * (0.12 + Math.random() * 0.76),
+          y: height + 8,
+          vx: (Math.random() - 0.5) * 1.1,
+          vy: -(6.2 + Math.random() * 2.2),
+          targetY: height * (0.14 + Math.random() * 0.34),
+          hue: Math.floor(Math.random() * 360)
+        });
+      }
+
+      function frame(now) {
+        const elapsed = now - startedAt;
+        ctx.clearRect(0, 0, width, height);
+        ctx.globalCompositeOperation = 'lighter';
+
+        if (elapsed < duration && elapsed >= nextLaunch) {
+          launch();
+          if (Math.random() < 0.28) launch();
+          nextLaunch = elapsed + 360 + Math.random() * 420;
+        }
+
+        for (let i = rockets.length - 1; i >= 0; i--) {
+          const r = rockets[i];
+          r.x += r.vx;
+          r.y += r.vy;
+          r.vy += 0.055;
+
+          ctx.strokeStyle = 'hsla(' + r.hue + ', 100%, 78%, .9)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(r.x, r.y);
+          ctx.lineTo(r.x - r.vx * 2, r.y - r.vy * 2);
+          ctx.stroke();
+
+          if (r.y <= r.targetY || r.vy >= -0.8) {
+            explode(r.x, r.y);
+            rockets.splice(i, 1);
+          }
+        }
+
+        particles.forEach((p) => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += p.gravity;
+          p.vx *= p.drag;
+          p.vy *= p.drag;
+          p.life -= p.decay;
+
+          const alpha = Math.max(p.life, 0);
+          const flicker = p.sparkle ? 0.62 + Math.abs(Math.sin(now / 70 + p.x)) * 0.38 : 1;
+          ctx.globalAlpha = alpha * flicker;
+          ctx.fillStyle = 'hsl(' + p.hue + ', 100%, ' + (64 + alpha * 16) + '%)';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (0.65 + alpha * 0.45), 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          if (particles[i].life <= 0) particles.splice(i, 1);
+        }
+
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+
+        if (elapsed < duration || rockets.length || particles.length) {
+          fireworkFrame = requestAnimationFrame(frame);
+        } else {
+          stopFireworks();
+        }
+      }
+
+      fireworkFrame = requestAnimationFrame(frame);
+    }
+
+    let scoreFxTimer = null;
+
+    function speakEffect(text) {
+      if (!text || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'zh-CN';
+      utterance.rate = 0.96;
+      utterance.pitch = 1.06;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function paintFx(title) {
+      const box = $('scoreFx');
+      if (!box) return;
+      $('fxTitle').textContent = title;
+      $('fxSub').textContent = '';
+      $('fxSub').style.display = 'none';
+      box.classList.remove('show');
+      void box.offsetWidth;
+      box.classList.add('show');
+
+      clearTimeout(scoreFxTimer);
+      scoreFxTimer = setTimeout(() => box.classList.remove('show'), 1550);
+      speakEffect(title);
+    }
+
+    function showScoreFx(title) {
+      paintFx(title);
+      if (net.mode === 'host' && typeof state === 'object' && state) {
+        fxSeq += 1;
+        fxTitle = title;
+        broadcast();
+      }
+    }
+
+    function announceWinner(name) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(name + '获胜');
+      utterance.lang = 'zh-CN';
+      utterance.rate = 0.95;
+      utterance.pitch = 1.08;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function finishGame(winner) {
+      state.over = true;
+      const sorted = state.players.slice().sort((a, b) => b.score - a.score);
+      const champion = winner || sorted[0];
+
+      $('winnerText').textContent = champion.name + ' 获胜';
+      $('resultBody').innerHTML = sorted
+        .map((p) => '<tr><td>' + p.name + '</td><td>' + p.score + '</td></tr>')
+        .join('');
+      $('resultModal').classList.add('show');
+      log('对局结束，' + champion.name + ' 获胜。');
+      startFireworks();
+      announceWinner(champion.name);
+      render();
+    }
+
+    function viewIndex() {
+      return net.mode === 'local' ? state.turn : net.myIndex;
+    }
+
+    function viewHand() {
+      const pl = state.players[viewIndex()];
+      return pl && pl.hand ? pl.hand : [];
+    }
+
+    function canAct() {
+      if (!state || state.over) return false;
+      if (net.mode === 'local') return true;
+      return state.turn === net.myIndex;
+    }
+
+    function render() {
+      if (!state) return;
+      const p = currentPlayer();
+      const hand = viewHand();
+
+      $('turnText').textContent = p.name;
+      $('deckText').textContent = state.deck.length;
+      $('deckBig').textContent = state.deck.length;
+      $('handCount').textContent = hand.length;
+      $('mainSeasonToken').textContent = state.mainSeason.name;
+      $('mainSeasonToken').className = 'season-token season-' + state.mainSeason.name;
+
+      $('phaseText').textContent = state.finalRound ? '最后一轮' : (state.hasDrawn ? '组令 / 节气 / 结束' : '先摸牌');
+
+      if (net.mode === 'local') {
+        $('switchBar').style.display = '';
+        $('switchBar').style.gridTemplateColumns = 'repeat(' + state.players.length + ', minmax(0, 1fr))';
+        $('switchBar').innerHTML = state.players.map((pl, idx) =>
+          '<button type="button" class="switch-btn ' + (idx === state.turn ? 'active' : '') +
+          '" data-switch="' + idx + '">切换到 ' + pl.name + '</button>'
+        ).join('');
+      } else {
+        $('switchBar').style.display = 'none';
+      }
+
+      $('playersBox').innerHTML = state.players.map((pl, idx) => {
+        const badges = [];
+        if (idx === state.turn) badges.push('<span class="badge">行动中</span>');
+        if (net.mode !== 'local' && idx === net.myIndex) badges.push('<span class="badge extra">你</span>');
+        if (pl.skip) badges.push('<span class="badge skip">下回合跳过</span>');
+        if (pl.immune) badges.push('<span class="badge immune">免疫一次</span>');
+        if (pl.equinoxShield) badges.push('<span class="badge immune">无懈可击</span>');
+        if (pl.extraDraws > 0) badges.push('<span class="badge extra">可额外摸牌</span>');
+        if (pl.highLocked) badges.push('<span class="badge skip">高分封锁</span>');
+        if (pl.multiplier > 1) badges.push('<span class="badge">得分×' + pl.multiplier + '</span>');
+        if (net.mode !== 'local' && idx !== net.myIndex) {
+          const n = (pl.handCount != null) ? pl.handCount : (pl.hand ? pl.hand.length : 0);
+          badges.push('<span class="badge">手牌 ' + n + '</span>');
+        }
+        return '<div class="player ' + (idx === state.turn ? 'active' : '') +
+          '"><div class="player-name">' + pl.name + '</div>' +
+          '<div class="score">' + pl.score + '</div>' +
+          '<div class="badges">' + badges.join('') + '</div></div>';
+      }).join('');
+
+      const locked = !canAct();
+      $('handBox').innerHTML = hand.map((card) => {
+        const isSel = selected.has(card.id) ? ' selected' : '';
+        return '<button type="button" class="card ' + card.cls + isSel + '" data-id="' + card.id + '"' +
+          (locked ? ' disabled' : '') + '>' +
+          '<span class="big">' + card.name + '</span>' +
+          '<span class="small">' + card.desc + '</span>' +
+        '</button>';
+      }).join('');
+
+      $('drawBtn').disabled = locked;
+      $('comboBtn').disabled = locked;
+      $('skillBtn').disabled = locked;
+      $('endBtn').disabled = locked;
+
+      if (locked && net.mode !== 'local') {
+        $('hintText').textContent = state.over ? '本局已结束。' : ('等待 ' + p.name + ' 行动…');
+      } else if (p.highLocked) {
+        $('hintText').textContent = '小寒封令生效中：你本回合不能打出 25 分及以上组合。';
+      } else {
+        $('hintText').textContent = '点选手牌后可组令；节气牌需单独选中并点击“节气效果”。';
+      }
+
+      if (net.mode === 'host') broadcast();
+    }
+
+    function renderLog() {
+      const box = $('logBox');
+      box.innerHTML = logLines.map((t) => '<p>' + t + '</p>').join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    /* ===== 行动入口：本地直接跑，房主跑并广播，客户端发给房主 ===== */
+    function act(kind) {
+      if (!state || state.over) return;
+      const ids = Array.from(selected);
+      if (net.mode === 'client') {
+        sendToHost({ t: 'act', kind: kind, ids: ids });
+        return;
+      }
+      if (net.mode === 'host' && state.turn !== net.myIndex) {
+        $('hintText').textContent = '现在轮到 ' + currentPlayer().name + '。';
+        return;
+      }
+      runAction(kind, ids);
+    }
+
+    function runAction(kind, ids) {
+      if (!state || state.over) return;
+      if (ids) selected = new Set(ids);
+      if (kind === 'draw') drawCard();
+      else if (kind === 'combo') makeCombo();
+      else if (kind === 'skill') useSkill();
+      else if (kind === 'end') endTurn();
+    }
+
+    function requestRestart() {
+      if (net.mode === 'client') { sendToHost({ t: 'restart' }); return; }
+      $('resultModal').classList.remove('show');
+      if (net.mode === 'host') {
+        startGame(net.total, net.names);
+      } else {
+        startGame(Number($('playerCount').value));
+      }
+    }
+
+    /* ===== 联机：房主权威 + MQTT 中转（走 443，避免 P2P 穿透失败） ===== */
+    const MQTT_CDNS = [
+      'https://fastly.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js',
+      'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js',
+      'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js'
+    ];
+    const BROKERS = [
+      'wss://broker.emqx.io:8084/mqtt',
+      'wss://broker.hivemq.com:8884/mqtt'
+    ];
+
+    let mqttLibPromise = null;
+
+    function ensureMqttLib() {
+      if (window.mqtt && window.mqtt.connect) return Promise.resolve(true);
+      if (mqttLibPromise) return mqttLibPromise;
+      mqttLibPromise = new Promise((resolve, reject) => {
+        let i = 0;
+        const next = () => {
+          if (i >= MQTT_CDNS.length) { reject(new Error('lib')); return; }
+          const s = document.createElement('script');
+          s.src = MQTT_CDNS[i++];
+          s.onload = () => (window.mqtt && window.mqtt.connect ? resolve(true) : next());
+          s.onerror = next;
+          document.head.appendChild(s);
+        };
+        next();
+      });
+      return mqttLibPromise;
+    }
+
+    const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+    function randomRoom() {
+      let code = '';
+      for (let i = 0; i < 4; i++) code += ROOM_CHARS[Math.floor(Math.random() * ROOM_CHARS.length)];
+      return code;
+    }
+
+    function randomCid() {
+      return 'c' + Math.random().toString(36).slice(2, 9);
+    }
+
+    function topicOut(code) { return 'siling4/' + code + '/h'; }
+    function topicIn(code) { return 'siling4/' + code + '/c'; }
+    function roomLink(code) { return location.origin + location.pathname + '?room=' + code; }
+
+    function setStatus(id, text, cls) {
+      const el = $(id);
+      if (!el) return;
+      el.textContent = text;
+      el.className = 'net-status' + (cls ? ' ' + cls : '');
+    }
+
+    function connectBroker() {
+      const broker = BROKERS[0];
+      return new Promise((resolve, reject) => {
+        let done = false;
+        const client = window.mqtt.connect(broker, {
+          clientId: 'siling_' + Math.random().toString(16).slice(2, 10),
+          clean: true,
+          connectTimeout: 9000,
+          reconnectPeriod: 2000,
+          keepalive: 30
+        });
+        const timer = setTimeout(() => {
+          if (!done) { done = true; try { client.end(true); } catch (e) {} reject(new Error('timeout')); }
+        }, 11000);
+        client.on('connect', () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve(client);
+        });
+        client.on('error', () => {});
+      });
+    }
+
+    function publish(topic, obj) {
+      if (!net.mqtt) return;
+      try { net.mqtt.publish(topic, JSON.stringify(obj)); } catch (e) {}
+    }
+
+    function sendToHost(msg) {
+      if (!net.mqtt) return;
+      msg.cid = net.cid;
+      publish(topicIn(net.room), msg);
+    }
+
+    function buildSnapshot(forIndex) {
+      const target = state.players[forIndex];
+      const sorted = state.players.slice().sort((a, b) => b.score - a.score);
+      return {
+        t: 'state',
+        players: state.players.map((pl) => ({
+          name: pl.name,
+          score: pl.score,
+          immune: !!pl.immune,
+          skip: !!pl.skip,
+          lastGained: pl.lastGained || 0,
+          equinoxShield: !!pl.equinoxShield,
+          extraDraws: pl.extraDraws || 0,
+          highLocked: !!pl.highLocked,
+          multiplier: pl.multiplier || 1,
+          handCount: pl.hand.length
+        })),
+        hand: target ? target.hand.slice() : [],
+        deckCount: state.deck.length,
+        mainSeason: { name: state.mainSeason.name },
+        turn: state.turn,
+        hasDrawn: state.hasDrawn,
+        finalRound: state.finalRound,
+        finalTurnsLeft: state.finalTurnsLeft,
+        over: state.over,
+        winner: sorted[0] ? sorted[0].name : '',
+        result: sorted.map((pl) => ({ name: pl.name, score: pl.score })),
+        fxSeq: fxSeq,
+        fxTitle: fxTitle,
+        log: logLines.slice(-45)
+      };
+    }
+
+    function broadcast() {
+      if (net.mode !== 'host' || !state || !net.mqtt) return;
+      Object.keys(net.seatByCid).forEach((cid) => {
+        const seat = net.seatByCid[cid];
+        if (seat === undefined || seat === null) return;
+        const snap = buildSnapshot(seat);
+        snap.to = cid;
+        publish(topicOut(net.room), snap);
+      });
+    }
+
+    /* ---------- 房主 ---------- */
+    function createRoom(tries) {
+      const attempt = tries || 0;
+      const total = Number($('hostCount').value);
+      const name = ($('hostName').value || '').trim().slice(0, 6) || '房主';
+
+      net.total = total;
+      net.names = [name];
+      net.myIndex = 0;
+      net.room = randomRoom();
+      net.seatByCid = {};
+      net.cid = 'host';
+
+      $('hostRoomBox').hidden = true;
+      setStatus('hostStatus', attempt === 0 ? '正在连接联机服务…' : '房间码重复，正在重新创建…');
+
+      ensureMqttLib()
+        .then(() => connectBroker())
+        .then((client) => {
+          net.mqtt = client;
+          net.mode = 'host';
+
+          client.on('message', (topic, payload) => {
+            if (topic !== topicIn(net.room)) return;
+            let msg = null;
+            try { msg = JSON.parse(payload.toString()); } catch (e) { return; }
+            handleClientMessage(msg);
+          });
+
+          client.subscribe(topicIn(net.room), (err) => {
+            if (err) {
+              setStatus('hostStatus', '订阅房间失败，请重试。', 'error');
+              return;
+            }
+            // 查重：先问一句有没有同名房主
+            publish(topicOut(net.room), { t: 'whoishost', from: 'new' });
+            setTimeout(() => {
+              if (net.occupied) {
+                net.occupied = false;
+                try { client.end(true); } catch (e) {}
+                if (attempt < 4) createRoom(attempt + 1);
+                else setStatus('hostStatus', '房间码连续冲突，请刷新重试。', 'error');
+                return;
+              }
+              setStatus('hostStatus', '房间已创建，把房间码或链接发给朋友。', 'ok');
+              $('hostRoomBox').hidden = false;
+              $('roomCodeText').textContent = net.room;
+              $('roomLink').textContent = roomLink(net.room);
+              renderSeats();
+            }, 700);
+          });
+        })
+        .catch(() => {
+          setStatus('hostStatus', '联机服务连接失败，请检查网络后刷新重试。', 'error');
+        });
+    }
+
+    function handleClientMessage(msg) {
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.t === 'whoishost' && net.mode === 'host' && net.mqtt) {
+        publish(topicOut(net.room), { t: 'iambost' });
+        return;
+      }
+      if (msg.t === 'iambost') { net.occupied = true; return; }
+
+      if (msg.t === 'hello') {
+        const cid = msg.cid;
+        if (!cid) return;
+        if (net.seatByCid[cid] === undefined) {
+          if (net.names.length >= net.total) {
+            publish(topicOut(net.room), { t: 'full', to: cid });
+            return;
+          }
+          net.seatByCid[cid] = net.names.length;
+          net.names.push((msg.name || '玩家' + net.names.length).slice(0, 6));
+          renderSeats();
+        }
+        const seat = net.seatByCid[cid];
+        publish(topicOut(net.room), {
+          t: 'welcome', to: cid, seat: seat, room: net.room,
+          total: net.total, names: net.names.slice()
+        });
+        if (state && !state.over) {
+          const snap = buildSnapshot(seat);
+          snap.to = cid;
+          publish(topicOut(net.room), snap);
+        }
+        return;
+      }
+
+      if (msg.t === 'bye') {
+        const cid = msg.cid;
+        if (cid && net.seatByCid[cid] !== undefined) {
+          const seat = net.seatByCid[cid];
+          if (state) log((net.names[seat] || '一名玩家') + ' 已离线。');
+          delete net.seatByCid[cid];
+          if (state && net.mode === 'host') broadcast();
+        }
+        return;
+      }
+
+      if (msg.t === 'act') {
+        if (!state || state.over) return;
+        const seat = net.seatByCid[msg.cid];
+        if (seat === undefined) return;
+        if (seat !== state.turn) {
+          publish(topicOut(net.room), { t: 'toast', to: msg.cid, text: '还没轮到你行动。' });
+          return;
+        }
+        runAction(msg.kind, Array.isArray(msg.ids) ? msg.ids : []);
+        return;
+      }
+
+      if (msg.t === 'restart') {
+        if (!state) return;
+        startGame(net.total, net.names);
+      }
+    }
+
+    /* ---------- 加入者 ---------- */
+    function joinRoom() {
+      const code = ($('joinCode').value || '').trim().toUpperCase();
+      const name = ($('joinName').value || '').trim().slice(0, 6) || '玩家';
+
+      if (code.length !== 4) {
+        setStatus('joinStatus', '请输入 4 位房间码。', 'error');
+        return;
+      }
+
+      setStatus('joinStatus', '正在连接联机服务…');
+      net.room = code;
+      net.cid = randomCid();
+      net.connected = false;
+
+      ensureMqttLib()
+        .then(() => connectBroker())
+        .then((client) => {
+          net.mqtt = client;
+          client.on('message', (topic, payload) => {
+            if (topic !== topicOut(net.room)) return;
+            let msg = null;
+            try { msg = JSON.parse(payload.toString()); } catch (e) { return; }
+            onHostMessage(msg);
+          });
+
+          client.subscribe(topicOut(net.room), (err) => {
+            if (err) {
+              setStatus('joinStatus', '订阅房间失败，请重试。', 'error');
+              return;
+            }
+            const sayHello = () => publish(topicIn(net.room), { t: 'hello', cid: net.cid, name: name });
+            sayHello();
+            setStatus('joinStatus', '已连接服务器，正在寻找房主…');
+
+            let tries = 0;
+            const timer = setInterval(() => {
+              if (net.connected) { clearInterval(timer); return; }
+              tries++;
+              if (tries > 3) {
+                clearInterval(timer);
+                setStatus('joinStatus', '没找到房主：确认房间码正确、房主页面还开着，并让房主重新发一次链接。', 'error');
+                return;
+              }
+              sayHello();
+            }, 2500);
+          });
+        })
+        .catch(() => {
+          setStatus('joinStatus', '联机服务连接失败，请检查网络后刷新重试。', 'error');
+        });
+    }
+
+    function onHostMessage(msg) {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.to && msg.to !== net.cid && msg.to !== 'all') return;
+
+      if (msg.t === 'whoishost') {
+        if (net.mode === 'client' && net.mqtt) {
+          publish(topicOut(net.room), { t: 'iambost' });
+        }
+        return;
+      }
+
+      if (msg.t === 'welcome') {
+        net.mode = 'client';
+        net.myIndex = msg.seat;
+        net.total = msg.total;
+        net.connected = true;
+        setStatus('joinStatus', '已加入房间 ' + msg.room + '，你是「' + msg.names[msg.seat] + '」，等待房主开局。', 'ok');
+        return;
+      }
+
+      if (msg.t === 'full') {
+        setStatus('joinStatus', '房间已满，让房主增加人数或换个房间。', 'error');
+        return;
+      }
+
+      if (msg.t === 'toast') {
+        $('hintText').textContent = msg.text || '';
+        return;
+      }
+
+      if (msg.t === 'state') {
+        applySnapshot(msg);
+      }
+    }
+
+    function applySnapshot(snap) {
+      const wasOver = !!(state && state.over);
+
+      state = {
+        players: snap.players.map((pl) => ({
+          name: pl.name,
+          score: pl.score,
+          hand: [],
+          immune: !!pl.immune,
+          skip: !!pl.skip,
+          lastGained: pl.lastGained || 0,
+          equinoxShield: !!pl.equinoxShield,
+          extraDraws: pl.extraDraws || 0,
+          highLocked: !!pl.highLocked,
+          multiplier: pl.multiplier || 1,
+          handCount: pl.handCount || 0
+        })),
+        deck: new Array(snap.deckCount),
+        mainSeason: snap.mainSeason,
+        turn: snap.turn,
+        hasDrawn: snap.hasDrawn,
+        finalRound: snap.finalRound,
+        finalTurnsLeft: snap.finalTurnsLeft,
+        over: snap.over
+      };
+
+      const me = state.players[net.myIndex];
+      const myHand = snap.hand || [];
+      if (me) me.hand = myHand;
+
+      const validIds = new Set(myHand.map((c) => c.id));
+      selected = new Set(Array.from(selected).filter((id) => validIds.has(id)));
+
+      logLines = (snap.log || []).slice();
+
+      $('setupPanel').hidden = true;
+      $('gamePanel').hidden = false;
+      $('roomBar').hidden = false;
+      $('roomBarCode').textContent = net.room;
+      $('roomBarSeat').textContent = me ? ('你是 ' + me.name) : '';
+
+      renderLog();
+      render();
+
+      if (snap.fxSeq && snap.fxSeq !== lastRemoteFx) {
+        lastRemoteFx = snap.fxSeq;
+        paintFx(snap.fxTitle || '');
+      }
+
+      if (snap.over) {
+        $('winnerText').textContent = snap.winner + ' 获胜';
+        $('resultBody').innerHTML = (snap.result || [])
+          .map((r) => '<tr><td>' + r.name + '</td><td>' + r.score + '</td></tr>')
+          .join('');
+        $('resultModal').classList.add('show');
+        if (!wasOver) {
+          startFireworks();
+          announceWinner(snap.winner);
+        }
+      } else {
+        $('resultModal').classList.remove('show');
+      }
+    }
+
+    function renderSeats() {
+      const box = $('hostSeatList');
+      if (!box) return;
+      const seats = [];
+      for (let i = 0; i < net.total; i++) {
+        const name = net.names[i];
+        seats.push('<span class="seat ' + (name ? (i === 0 ? 'me' : '') : 'empty') + '">' +
+          (name || '空位') + '</span>');
+      }
+      box.innerHTML = seats.join('');
+      const need = net.total - net.names.length;
+      const startBtn = $('hostStartBtn');
+      if (need > 0) {
+        startBtn.disabled = true;
+        startBtn.textContent = '还差 ' + need + ' 人…';
+      } else {
+        startBtn.disabled = false;
+        startBtn.textContent = '开始对局';
+      }
+    }
+
+    /* ===== 联机 / 本地 界面切换 ===== */
+    let inviteMode = false;   // 通过邀请链接进入时，只能加入房间
+
+    function switchPane(mode) {
+      if (inviteMode) mode = 'join';
+      document.querySelectorAll('.mode-tab').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+      $('paneLocal').classList.toggle('active', mode === 'local');
+      $('paneHost').classList.toggle('active', mode === 'host');
+      $('paneJoin').classList.toggle('active', mode === 'join');
+    }
+
+    document.querySelectorAll('.mode-tab').forEach((btn) => {
+      btn.addEventListener('click', () => switchPane(btn.dataset.mode));
+    });
+
+    $('handBox').addEventListener('click', (event) => {
+      const btn = event.target.closest('.card');
+      if (!btn || !state || state.over || !canAct()) return;
+      const id = btn.dataset.id;
+      if (selected.has(id)) selected.delete(id);
+      else selected.add(id);
+      render();
+    });
+
+    $('switchBar').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-switch]');
+      if (!button) return;
+      switchView(Number(button.dataset.switch));
+    });
+
+    $('startBtn').addEventListener('click', () => {
+      net.mode = 'local';
+      net.myIndex = 0;
+      startGame(Number($('playerCount').value));
+    });
+    $('restartBtn').addEventListener('click', requestRestart);
+    $('againBtn').addEventListener('click', requestRestart);
+    $('createRoomBtn').addEventListener('click', () => createRoom(0));
+    $('joinBtn').addEventListener('click', joinRoom);
+    $('hostStartBtn').addEventListener('click', () => {
+      if (net.names.length < net.total) return;
+      startGame(net.total, net.names);
+    });
+    $('leaveBtn').addEventListener('click', () => location.href = location.pathname);
+
+    $('drawBtn').addEventListener('click', () => act('draw'));
+    $('comboBtn').addEventListener('click', () => act('combo'));
+    $('skillBtn').addEventListener('click', () => act('skill'));
+    $('endBtn').addEventListener('click', () => act('end'));
+
+    $('openRules').addEventListener('click', () => $('rulesModal').classList.add('show'));
+    $('closeRules').addEventListener('click', () => $('rulesModal').classList.remove('show'));
+    $('rulesModal').addEventListener('click', (e) => {
+      if (e.target === $('rulesModal')) $('rulesModal').classList.remove('show');
+    });
+
+    window.addEventListener('beforeunload', () => {
+      if (net.mode === 'client' && net.mqtt) {
+        try { publish(topicIn(net.room), { t: 'bye', cid: net.cid }); } catch (e) {}
+      }
+    });
+
+    (function initFromUrl() {
+      const params = new URLSearchParams(location.search);
+      const room = (params.get('room') || '').toUpperCase();
+      if (room) {
+        inviteMode = true;
+        $('modeTabs').hidden = true;
+        $('modeTabs').style.display = 'none';
+        $('paneLocal').classList.remove('active');
+        $('paneHost').classList.remove('active');
+        $('paneJoin').classList.add('active');
+        $('joinIntro').textContent = '你收到了一个「四时令」对局邀请，房间码 ' + room + '。填个昵称点「加入房间」即可开始。';
+        const codeInput = $('joinCode');
+        codeInput.value = room;
+        codeInput.readOnly = true;
+        $('joinName').focus();
+      }
+    })();
+  </script>
+</body>
+</html>
