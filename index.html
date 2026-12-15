@@ -321,7 +321,7 @@
     .modal p, .modal li { color: #514033; line-height: 1.8; font-size: 14px; }
     .modal ul { padding-left: 22px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
-    #fireworks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
+    #fireworks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 55; }
     #resultModal { z-index: 50; }
     #scoreFx {
       position: fixed;
@@ -1347,6 +1347,36 @@
       skyGrad.addColorStop(0, 'rgba(8,10,34,.95)');
       skyGrad.addColorStop(0.55, 'rgba(5,5,20,.93)');
       skyGrad.addColorStop(1, 'rgba(3,3,11,.95)');
+      // 结算面板区域挖洞，避免夜空把面板压黑
+      let hole = null;
+      let holeTick = 0;
+      const modalEl = document.querySelector('#resultModal .modal');
+
+      function addRoundRect(c, x, y, w, h, r) {
+        const rr = Math.min(r, w / 2, h / 2);
+        c.moveTo(x + rr, y);
+        c.arcTo(x + w, y, x + w, y + h, rr);
+        c.arcTo(x + w, y + h, x, y + h, rr);
+        c.arcTo(x, y + h, x, y, rr);
+        c.arcTo(x, y, x + w, y, rr);
+        c.closePath();
+      }
+
+      function roundRectPath(c, x, y, w, h, r) {
+        c.beginPath();
+        addRoundRect(c, x, y, w, h, r);
+      }
+
+      function refreshHole() {
+        const modal = document.querySelector('#resultModal .modal');
+        const wrap = $('resultModal');
+        if (!modal || !wrap || !wrap.classList.contains('show')) { hole = null; return; }
+        const r = modal.getBoundingClientRect();
+        if (!r.width || !r.height) { hole = null; return; }
+        hole = { x: r.left - 10, y: r.top - 10, w: r.width + 20, h: r.height + 20, rad: 26 };
+      }
+      refreshHole();
+
       const skyCanvas = document.createElement('canvas');
       skyCanvas.width = Math.round(width);
       skyCanvas.height = Math.round(height);
@@ -1528,6 +1558,22 @@
         ctx.globalCompositeOperation = 'source-over';
         ctx.clearRect(0, 0, width, height);
         ctx.drawImage(skyCanvas, 0, 0, width, height);
+
+        holeTick = (holeTick + 1) % 12;
+        if (holeTick === 0) refreshHole();
+
+        if (hole) {
+          ctx.globalCompositeOperation = 'destination-out';
+          const canBlur = typeof ctx.filter === 'string';
+          if (canBlur) ctx.filter = 'blur(14px)';
+          ctx.fillStyle = 'rgba(0,0,0,1)';
+          roundRectPath(ctx, hole.x, hole.y, hole.w, hole.h, hole.rad);
+          ctx.fill();
+          if (canBlur) ctx.filter = 'none';
+          ctx.globalCompositeOperation = 'source-over';
+        } else {
+          ctx.globalCompositeOperation = 'source-over';
+        }
         ctx.globalCompositeOperation = 'lighter';
 
         if (elapsed < duration && elapsed >= nextLaunch) {
@@ -1597,7 +1643,8 @@
           ctx.stroke();
         }
 
-        // 火花粒子：拖尾线段 + 光晕
+        // 火花：先推进物理，再分两次绘制（面板区域内用正常叠加，区域外用加法，保证两边都艳）
+        const alive = [];
         for (let i = particles.length - 1; i >= 0; i--) {
           const p = particles[i];
           p.x += p.vx * dt;
@@ -1611,9 +1658,14 @@
           if (p.life <= 0 || p.y > height + 60) { particles.splice(i, 1); continue; }
 
           const lifeA = Math.min(Math.max(p.life, 0), 1);
-          const a = Math.pow(lifeA, 0.55);
-          const flick = p.sparkle ? 0.5 + Math.abs(Math.sin(now / 55 + p.x * 0.4)) * 0.5 : 1;
-          const alpha = a * flick;
+          p._a = Math.pow(lifeA, 0.55);
+          p._flick = p.sparkle ? 0.5 + Math.abs(Math.sin(now / 55 + p.x * 0.4)) * 0.5 : 1;
+          alive.push(p);
+        }
+
+        function drawSpark(p) {
+          const a = p._a;
+          const alpha = a * p._flick;
 
           if (a > 0.18) {
             const sprite = fireworkSprite(p.hue);
@@ -1630,13 +1682,35 @@
           ctx.lineTo(p.x, p.y);
           ctx.stroke();
 
-          // 高亮核心
-          ctx.globalAlpha = alpha * 0.6;
-          ctx.fillStyle = 'hsla(' + p.hue + ',100%,92%,1)';
-          const core = Math.max(p.size * 0.32, 0.6);
+          ctx.globalAlpha = alpha * 0.65;
+          ctx.fillStyle = 'hsla(' + p.hue + ',100%,94%,1)';
+          const core = Math.max(p.size * 0.34, 0.6);
           ctx.beginPath();
           ctx.arc(p.x, p.y, core, 0, Math.PI * 2);
           ctx.fill();
+        }
+
+        if (hole) {
+          // 结算面板区域：正常叠加，颜色更实
+          ctx.save();
+          roundRectPath(ctx, hole.x, hole.y, hole.w, hole.h, hole.rad);
+          ctx.clip();
+          ctx.globalCompositeOperation = 'source-over';
+          for (let i = 0; i < alive.length; i++) drawSpark(alive[i]);
+          ctx.restore();
+
+          // 面板外：加法混合，夜色里发亮
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, width, height);
+          addRoundRect(ctx, hole.x, hole.y, hole.w, hole.h, hole.rad);
+          ctx.clip('evenodd');
+          ctx.globalCompositeOperation = 'lighter';
+          for (let i = 0; i < alive.length; i++) drawSpark(alive[i]);
+          ctx.restore();
+        } else {
+          ctx.globalCompositeOperation = 'lighter';
+          for (let i = 0; i < alive.length; i++) drawSpark(alive[i]);
         }
 
         ctx.globalCompositeOperation = 'source-over';
