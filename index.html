@@ -1654,14 +1654,109 @@
 
     let scoreFxTimer = null;
 
+    /* ===== 声音解锁：手机浏览器要求先有用户手势才允许播音 ===== */
+    let audioUnlocked = false;
+    let chimeFallbackReady = false;
+
+    function unlockAudioOnce() {
+      ensureFireworkAudio();
+      if (audioUnlocked) return;
+      audioUnlocked = true;
+      try {
+        const synth = window.speechSynthesis;
+        if (synth) {
+          const warm = new SpeechSynthesisUtterance(' ');
+          warm.volume = 0;
+          warm.lang = 'zh-CN';
+          warm.rate = 1;
+          synth.speak(warm);
+          if (synth.getVoices) synth.getVoices();
+          if (typeof synth.onvoiceschanged !== 'function') {
+            synth.onvoiceschanged = () => synth.getVoices();
+          }
+        }
+      } catch (e) {}
+    }
+
+    ['pointerdown', 'touchstart', 'click', 'keydown'].forEach((evt) => {
+      document.addEventListener(evt, unlockAudioOnce, { passive: true });
+    });
+
+    // 语音被系统静音时的兜底提示音
+    function playChime() {
+      const ctx = ensureFireworkAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      [0, 0.09].forEach((offset, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(i ? 880 : 660, now + offset);
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.09, now + offset + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.2);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.22);
+      });
+    }
+
+    let speakTimer = null;
+    function speakText(text, opt) {
+      if (!text) return;
+      const synth = window.speechSynthesis;
+      if (!synth) { playChime(); return; }
+
+      if (synth.speaking || synth.pending) synth.cancel();
+      clearTimeout(speakTimer);
+
+      const o = opt || {};
+      speakTimer = setTimeout(() => {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'zh-CN';
+        utterance.rate = o.rate || 1;
+        utterance.pitch = o.pitch || 1.06;
+        utterance.volume = 1;
+
+        // 手机上有时需要显式指定中文语音，否则会静默失败
+        try {
+          const voices = synth.getVoices ? synth.getVoices() : [];
+          const zh = voices.find((v) => /^zh([-_]|$)/i.test(v.lang));
+          if (zh) utterance.voice = zh;
+        } catch (e) {}
+
+        let started = false;
+        let retried = false;
+        utterance.onstart = () => { started = true; };
+        utterance.onerror = () => { if (!started) playChime(); };
+
+        const say = () => {
+          try {
+            synth.speak(utterance);
+            return true;
+          } catch (e) {
+            return false;
+          }
+        };
+
+        if (!say()) { playChime(); return; }
+
+        // 手机静音 / 缺中文语音包时，重试一次再补提示音
+        setTimeout(() => {
+          if (started) return;
+          if (!synth.speaking && !synth.pending && !retried) {
+            retried = true;
+            if (!say()) { playChime(); return; }
+            setTimeout(() => { if (!started && !synth.speaking) playChime(); }, 450);
+            return;
+          }
+          if (!synth.speaking) playChime();
+        }, 420);
+      }, 70);
+    }
+
     function speakEffect(text) {
-      if (!text || !('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'zh-CN';
-      utterance.rate = 0.96;
-      utterance.pitch = 1.06;
-      window.speechSynthesis.speak(utterance);
+      speakText(text, { rate: 1.02, pitch: 1.06 });
     }
 
     function paintFx(title) {
@@ -1689,13 +1784,7 @@
     }
 
     function announceWinner(name) {
-      if (!('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(name + '获胜');
-      utterance.lang = 'zh-CN';
-      utterance.rate = 0.95;
-      utterance.pitch = 1.08;
-      window.speechSynthesis.speak(utterance);
+      speakText(name + '获胜', { rate: 0.95, pitch: 1.08 });
     }
 
     function finishGame(winner) {
