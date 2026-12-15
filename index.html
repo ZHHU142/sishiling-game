@@ -322,6 +322,7 @@
     .modal ul { padding-left: 22px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
     #fireworks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
+    #resultModal { z-index: 50; }
     #scoreFx {
       position: fixed;
       left: 50%;
@@ -522,9 +523,19 @@
       .deck-box strong { font-size: 20px; }
       .deck-box span { font-size: 11px; }
       .season-token { width: 62px; height: 86px; font-size: 30px; }
-      .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+      .actions button { padding: 0 6px; font-size: 13px; }
       .actions .end { grid-column: span 2; }
-      .card { flex-basis: 72px; width: 72px; height: 106px; }
+      .hand {
+        flex-wrap: wrap;
+        overflow-x: visible;
+        justify-content: center;
+        align-items: flex-end;
+        gap: 8px;
+        min-height: 0;
+        padding: 12px 2px 8px;
+      }
+      .card { flex: 0 0 72px; width: 72px; height: 106px; }
     }
   </style>
 </head>
@@ -1297,149 +1308,341 @@
       }
     }
 
+    /* ===== 烟花：预渲染光晕精灵 + 拖尾流光 + 多种绽放形态 ===== */
+    const fireworkSprites = new Map();
+    function fireworkSprite(hue) {
+      const key = Math.round((((hue % 360) + 360) % 360) / 12) * 12;
+      const cached = fireworkSprites.get(key);
+      if (cached) return cached;
+      const size = 64;
+      const cv = document.createElement('canvas');
+      cv.width = size;
+      cv.height = size;
+      const g = cv.getContext('2d');
+      const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      grad.addColorStop(0, 'hsla(' + key + ',100%,92%,.95)');
+      grad.addColorStop(0.16, 'hsla(' + key + ',100%,68%,.72)');
+      grad.addColorStop(0.42, 'hsla(' + key + ',100%,58%,.22)');
+      grad.addColorStop(1, 'hsla(' + key + ',100%,52%,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, size, size);
+      fireworkSprites.set(key, cv);
+      return cv;
+    }
+
     function startFireworks() {
       const canvas = $('fireworks');
       if (!canvas) return;
       stopFireworks();
 
       const ctx = canvas.getContext('2d');
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const width = window.innerWidth;
       const height = window.innerHeight;
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+      skyGrad.addColorStop(0, 'rgba(8,10,34,.95)');
+      skyGrad.addColorStop(0.55, 'rgba(5,5,20,.93)');
+      skyGrad.addColorStop(1, 'rgba(3,3,11,.95)');
+      const skyCanvas = document.createElement('canvas');
+      skyCanvas.width = Math.round(width);
+      skyCanvas.height = Math.round(height);
+      const skyCtx = skyCanvas.getContext('2d');
+      skyCtx.fillStyle = skyGrad;
+      skyCtx.fillRect(0, 0, width, height);
+      for (let i = 0; i < 110; i++) {
+        const sx = Math.random() * width;
+        const sy = Math.random() * height * 0.9;
+        const sr = 0.35 + Math.random() * 1.25;
+        skyCtx.globalAlpha = 0.25 + Math.random() * 0.5;
+        skyCtx.fillStyle = 'rgba(226,232,255,1)';
+        skyCtx.beginPath();
+        skyCtx.arc(sx, sy, sr, 0, Math.PI * 2);
+        skyCtx.fill();
+      }
+      skyCtx.globalAlpha = 1;
 
       const particles = [];
       const rockets = [];
+      const flashes = [];
+      const rings = [];
       const startedAt = performance.now();
-      const duration = 5600;
-      let nextLaunch = 0;
+      const duration = 9000;
+      const MAX_PARTICLES = width < 760 ? 820 : 1500;
+      let nextLaunch = 60;
+      let lastFrame = startedAt;
 
-      function addParticle(x, y, angle, speed, hue, options) {
+      function pushParticle(x, y, vx, vy, hue, opt) {
+        const o = opt || {};
         particles.push({
-          x, y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
+          x, y, vx, vy,
+          hue,
           life: 1,
-          decay: options.decay || (0.008 + Math.random() * 0.01),
-          hue: hue + (Math.random() * 24 - 12),
-          size: options.size || (1.8 + Math.random() * 1.8),
-          gravity: options.gravity || 0.045,
-          drag: options.drag || 0.985,
-          sparkle: Math.random() < 0.28
+          decay: (o.decay || 0.0085) * 0.68,
+          grav: o.grav === undefined ? 0.055 : o.grav,
+          drag: o.drag === undefined ? 0.985 : o.drag,
+          size: o.size || 2.1,
+          sparkle: !!o.sparkle
         });
+        if (particles.length > MAX_PARTICLES) particles.splice(0, particles.length - MAX_PARTICLES);
+      }
+
+      function pushAngle(x, y, angle, speed, hue, opt) {
+        pushParticle(x, y, Math.cos(angle) * speed, Math.sin(angle) * speed, hue, opt);
+      }
+
+      const PALETTE = [0, 8, 16, 28, 42, 50, 140, 158, 172, 190, 200, 212, 268, 282, 296, 310, 322, 336];
+      function pickHue() {
+        return PALETTE[Math.floor(Math.random() * PALETTE.length)];
       }
 
       function explode(x, y) {
         playFireworkBoom();
-        const hue = Math.floor(Math.random() * 360);
-        const type = Math.floor(Math.random() * 4);
-        const count = type === 3 ? 58 : 38 + Math.floor(Math.random() * 18);
+        const type = Math.floor(Math.random() * 5);
+        const baseHue = pickHue();
+        const accentHue = pickHue();
+        flashes.push({ x, y, r: 0, max: Math.max(width, height) * 0.055, life: 1, hue: baseHue, fade: 0.16, alpha: 0.36 });
+        flashes.push({ x, y, r: 0, max: Math.max(width, height) * 0.19, life: 1, hue: accentHue, fade: 0.045, alpha: 0.2 });
+        rings.push({ x, y, r: 6, life: 1, hue: baseHue, w: 3.2 });
 
-        if (particles.length > 360) particles.splice(0, particles.length - 360);
-
-        for (let i = 0; i < count; i++) {
-          let angle;
-          let speed;
-          if (type === 1) {
-            angle = (Math.PI * 2 * i) / count;
-            speed = 3.2 + Math.random() * 0.7;
-          } else if (type === 2) {
-            angle = Math.random() * Math.PI * 2;
-            speed = 1.2 + Math.random() * 4.4;
-          } else if (type === 3) {
-            angle = (Math.PI * 2 * i) / count + Math.random() * 0.05;
-            speed = 2.2 + Math.random() * 2.2;
-          } else {
-            angle = Math.random() * Math.PI * 2;
-            speed = 2.4 + Math.random() * 3.8;
+        if (type === 0) {
+          // 球形礼花：均匀球面，带少量抖动
+          const n = 96;
+          for (let i = 0; i < n; i++) {
+            const a = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.16;
+            const sp = (0.52 + Math.random() * 0.5) * 7.8;
+            pushAngle(x, y, a, sp, baseHue + (Math.random() * 26 - 13), {
+              decay: 0.0072 + Math.random() * 0.005,
+              size: 1.1 + Math.random() * 1.3
+            });
           }
+        } else if (type === 1) {
+          // 双环：内外两圈反向配色
+          for (let ring = 0; ring < 2; ring++) {
+            const n = 78;
+            const hue = ring ? accentHue : baseHue;
+            const sp = ring ? 5.1 : 7.6;
+            for (let i = 0; i < n; i++) {
+              const a = (Math.PI * 2 * i) / n + ring * 0.16 + (Math.random() - 0.5) * 0.1;
+              pushAngle(x, y, a, sp * (0.9 + Math.random() * 0.16), hue, {
+                decay: 0.0078 + Math.random() * 0.005,
+                size: 1.0 + Math.random() * 1.2
+              });
+            }
+          }
+        } else if (type === 2) {
+          // 金柳：慢速下垂，长尾
+          const n = 78;
+          for (let i = 0; i < n; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 3.2 + Math.random() * 3.6;
+            pushAngle(x, y, a, sp, 42 + Math.random() * 10, {
+              decay: 0.0042 + Math.random() * 0.0028,
+              grav: 0.03,
+              drag: 0.9905,
+              size: 2.6,
+              sparkle: Math.random() < 0.4
+            });
+          }
+        } else if (type === 3) {
+          // 菊花：外层主色 + 内层对比色 + 花心闪光
+          for (let i = 0; i < 52; i++) {
+            const a = (Math.PI * 2 * i) / 52 + (Math.random() - 0.5) * 0.12;
+            pushAngle(x, y, a, 8.4 * (0.9 + Math.random() * 0.14), baseHue, {
+              decay: 0.0084,
+              size: 1.3 + Math.random() * 0.9
+            });
+          }
+          for (let i = 0; i < 44; i++) {
+            pushAngle(x, y, Math.random() * Math.PI * 2, 4.0 + Math.random() * 1.4, accentHue, {
+              decay: 0.011,
+              size: 1.9
+            });
+          }
+          for (let i = 0; i < 30; i++) {
+            pushAngle(x, y, Math.random() * Math.PI * 2, 0.9 + Math.random() * 1.5, 52, {
+              decay: 0.0085,
+              size: 1.5,
+              sparkle: true
+            });
+          }
+        } else {
+          // 心形：按心形曲线方向抛射
+          const n = 104;
+          for (let i = 0; i < n; i++) {
+            const t = (Math.PI * 2 * i) / n;
+            const hx = 16 * Math.pow(Math.sin(t), 3);
+            const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+            const len = Math.hypot(hx, hy) || 1;
+            const sp = 0.62 * (0.94 + Math.random() * 0.1);
+            pushParticle(x, y, (hx / len) * 8.6 * sp, (hy / len) * 8.6 * sp, baseHue + (Math.random() * 16 - 8), {
+              decay: 0.0072,
+              grav: 0.05,
+              size: 2.1
+            });
+          }
+        }
 
-          addParticle(x, y, angle, speed, hue, {
-            decay: type === 2 ? 0.006 + Math.random() * 0.008 : 0.009 + Math.random() * 0.011,
-            gravity: type === 3 ? 0.065 : 0.045,
-            size: type === 3 ? 1.5 + Math.random() * 1.4 : 2 + Math.random() * 2
+        // 慢速尘雾：让光团有体积感
+        for (let i = 0; i < 34; i++) {
+          pushAngle(x, y, Math.random() * Math.PI * 2, 0.8 + Math.random() * 2.4, baseHue + (Math.random() * 30 - 15), {
+            decay: 0.0035 + Math.random() * 0.003,
+            grav: 0.012,
+            drag: 0.993,
+            size: 1.0 + Math.random() * 0.8,
+            sparkle: Math.random() < 0.3
           });
         }
 
-        if (type === 1 || type === 3) {
-          for (let i = 0; i < 12; i++) {
-            addParticle(x, y, Math.random() * Math.PI * 2, 0.8 + Math.random() * 1.8, hue + 45, {
-              decay: 0.012 + Math.random() * 0.01,
-              gravity: 0.025,
-              size: 1.2 + Math.random() * 1.2
-            });
-          }
+        // 爆心闪光粒子
+        for (let i = 0; i < 14; i++) {
+          pushAngle(x, y, Math.random() * Math.PI * 2, 0.6 + Math.random() * 1.6, 50, {
+            decay: 0.02,
+            grav: 0.01,
+            size: 1.6,
+            sparkle: true
+          });
         }
       }
 
       function launch() {
         rockets.push({
-          x: width * (0.12 + Math.random() * 0.76),
-          y: height + 8,
-          vx: (Math.random() - 0.5) * 1.1,
-          vy: -(6.2 + Math.random() * 2.2),
-          targetY: height * (0.14 + Math.random() * 0.34),
+          x: width * (0.1 + Math.random() * 0.8),
+          y: height + 6,
+          vx: (Math.random() - 0.5) * 1.3,
+          vy: -(7.4 + Math.random() * 2.6),
+          targetY: height * (0.12 + Math.random() * 0.32),
           hue: Math.floor(Math.random() * 360)
         });
       }
 
       function frame(now) {
         const elapsed = now - startedAt;
+        const dt = Math.min(Math.max((now - lastFrame) / 16.667, 0.35), 2.4);
+        lastFrame = now;
+
+        // 夜空（预渲染，单次绘制）
+        ctx.globalCompositeOperation = 'source-over';
         ctx.clearRect(0, 0, width, height);
+        ctx.drawImage(skyCanvas, 0, 0, width, height);
         ctx.globalCompositeOperation = 'lighter';
 
         if (elapsed < duration && elapsed >= nextLaunch) {
           launch();
-          if (Math.random() < 0.28) launch();
-          nextLaunch = elapsed + 360 + Math.random() * 420;
+          if (Math.random() < 0.32) launch();
+          nextLaunch = elapsed + 300 + Math.random() * 380;
         }
 
+        // 上升的火箭 + 尾焰
         for (let i = rockets.length - 1; i >= 0; i--) {
           const r = rockets[i];
-          r.x += r.vx;
-          r.y += r.vy;
-          r.vy += 0.055;
+          const px = r.x;
+          const py = r.y;
+          r.x += r.vx * dt;
+          r.y += r.vy * dt;
+          r.vy += 0.05 * dt;
 
-          ctx.strokeStyle = 'hsla(' + r.hue + ', 100%, 78%, .9)';
-          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = 'hsla(' + r.hue + ',100%,86%,.95)';
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.moveTo(r.x, r.y);
-          ctx.lineTo(r.x - r.vx * 2, r.y - r.vy * 2);
+          ctx.moveTo(px, py);
+          ctx.lineTo(r.x, r.y);
           ctx.stroke();
 
-          if (r.y <= r.targetY || r.vy >= -0.8) {
+          const sprite = fireworkSprite(50 + (r.hue % 40));
+          ctx.globalAlpha = 0.5;
+          ctx.drawImage(sprite, r.x - 6, r.y - 6, 12, 12);
+
+          for (let k = 0; k < 2; k++) {
+            pushParticle(r.x + (Math.random() - 0.5) * 3, r.y + Math.random() * 3,
+              (Math.random() - 0.5) * 0.7, 0.5 + Math.random() * 0.9, 40, {
+                decay: 0.06, grav: 0.02, drag: 0.94, size: 1.3
+              });
+          }
+
+          if (r.y <= r.targetY || r.vy >= -0.9) {
             explode(r.x, r.y);
             rockets.splice(i, 1);
           }
         }
 
-        particles.forEach((p) => {
-          p.x += p.vx;
-          p.y += p.vy;
-          p.vy += p.gravity;
-          p.vx *= p.drag;
-          p.vy *= p.drag;
-          p.life -= p.decay;
+        // 爆心闪光
+        for (let i = flashes.length - 1; i >= 0; i--) {
+          const f = flashes[i];
+          f.r += (f.max - f.r) * (f.fade > 0.1 ? 0.45 : 0.16) * dt;
+          f.life -= f.fade * dt;
+          if (f.life <= 0) { flashes.splice(i, 1); continue; }
+          const sprite = fireworkSprite(f.hue);
+          ctx.globalAlpha = Math.max(f.life, 0) * f.alpha;
+          ctx.drawImage(sprite, f.x - f.r, f.y - f.r, f.r * 2, f.r * 2);
+        }
 
-          const alpha = Math.max(p.life, 0);
-          const flicker = p.sparkle ? 0.62 + Math.abs(Math.sin(now / 70 + p.x)) * 0.38 : 1;
-          ctx.globalAlpha = alpha * flicker;
-          ctx.fillStyle = 'hsl(' + p.hue + ', 100%, ' + (64 + alpha * 16) + '%)';
+        // 冲击波光环
+        for (let i = rings.length - 1; i >= 0; i--) {
+          const rg = rings[i];
+          rg.r += (rg.r < 26 ? 26 : 6) * dt * 2.4;
+          if (rg.r > 120) { rings.splice(i, 1); continue; }
+          rg.life -= 0.075 * dt;
+          rg.w *= Math.pow(0.9, dt);
+          if (rg.life <= 0) { rings.splice(i, 1); continue; }
+          ctx.globalAlpha = Math.max(rg.life, 0) * 0.26;
+          ctx.strokeStyle = 'hsla(' + rg.hue + ',100%,86%,1)';
+          ctx.lineWidth = Math.max(rg.w, 0.6);
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size * (0.65 + alpha * 0.45), 0, Math.PI * 2);
-          ctx.fill();
-        });
+          ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
 
+        // 火花粒子：拖尾线段 + 光晕
         for (let i = particles.length - 1; i >= 0; i--) {
-          if (particles[i].life <= 0) particles.splice(i, 1);
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += p.grav * dt;
+          const drag = Math.pow(p.drag, dt);
+          p.vx *= drag;
+          p.vy *= drag;
+          p.life -= p.decay * dt;
+
+          if (p.life <= 0 || p.y > height + 60) { particles.splice(i, 1); continue; }
+
+          const lifeA = Math.min(Math.max(p.life, 0), 1);
+          const a = Math.pow(lifeA, 0.55);
+          const flick = p.sparkle ? 0.5 + Math.abs(Math.sin(now / 55 + p.x * 0.4)) * 0.5 : 1;
+          const alpha = a * flick;
+
+          if (a > 0.18) {
+            const sprite = fireworkSprite(p.hue);
+            const g = p.size * (2.6 + a * 2.0);
+            ctx.globalAlpha = alpha * 0.8;
+            ctx.drawImage(sprite, p.x - g, p.y - g, g * 2, g * 2);
+          }
+
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = 'hsla(' + p.hue + ',100%,' + (72 + a * 20).toFixed(0) + '%,1)';
+          ctx.lineWidth = Math.max(p.size * (0.45 + a * 0.6), 0.7);
+          ctx.beginPath();
+          ctx.moveTo(p.x - p.vx * 1.8, p.y - p.vy * 1.8);
+          ctx.lineTo(p.x, p.y);
+          ctx.stroke();
+
+          // 高亮核心
+          ctx.globalAlpha = alpha * 0.6;
+          ctx.fillStyle = 'hsla(' + p.hue + ',100%,92%,1)';
+          const core = Math.max(p.size * 0.32, 0.6);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, core, 0, Math.PI * 2);
+          ctx.fill();
         }
 
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
 
-        if (elapsed < duration || rockets.length || particles.length) {
+        if (elapsed < duration || rockets.length || particles.length || flashes.length || rings.length) {
           fireworkFrame = requestAnimationFrame(frame);
         } else {
           stopFireworks();
@@ -1628,6 +1831,7 @@
     }
 
     function requestRestart() {
+      stopFireworks();
       if (net.mode === 'client') { sendToHost({ t: 'restart' }); return; }
       $('resultModal').classList.remove('show');
       if (net.mode === 'host') {
@@ -1980,6 +2184,7 @@
 
     function applySnapshot(snap) {
       const wasOver = !!(state && state.over);
+      if (!snap.over) stopFireworks();
 
       state = {
         players: snap.players.map((pl) => ({
