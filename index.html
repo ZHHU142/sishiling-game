@@ -2594,10 +2594,17 @@ select:focus, .field:focus {
     }
 
     let speakTimer = null;
+    let lastSpoken = { text: '', at: 0 };
+
     function speakText(text, opt) {
       if (!text) return;
       const synth = window.speechSynthesis;
       if (!synth) { playChime(); return; }
+
+      /* 去重：同一个名称 900ms 内只播一次，避免本地播报与重复调用叠音 */
+      const now = Date.now();
+      if (text === lastSpoken.text && now - lastSpoken.at < 900) return;
+      lastSpoken = { text: text, at: now };
 
       if (synth.speaking || synth.pending) synth.cancel();
       clearTimeout(speakTimer);
@@ -2618,32 +2625,28 @@ select:focus, .field:focus {
         } catch (e) {}
 
         let started = false;
-        let retried = false;
+        let ended = false;
+        let speakingSeen = false;
         utterance.onstart = () => { started = true; };
-        utterance.onerror = () => { if (!started) playChime(); };
+        utterance.onend = () => { ended = true; started = true; };
+        utterance.onerror = () => { ended = true; };
 
-        const say = () => {
-          try {
-            synth.speak(utterance);
-            return true;
-          } catch (e) {
-            return false;
-          }
-        };
+        try {
+          synth.speak(utterance);
+        } catch (e) {
+          playChime();
+          return;
+        }
 
-        if (!say()) { playChime(); return; }
-
-        // 手机静音 / 缺中文语音包时，重试一次再补提示音
+        /* 只在确实没发出声音时补一记提示音，绝不把同一句重播一遍 */
+        const probe = setInterval(() => {
+          if (synth.speaking || synth.pending) speakingSeen = true;
+        }, 40);
         setTimeout(() => {
-          if (started) return;
-          if (!synth.speaking && !synth.pending && !retried) {
-            retried = true;
-            if (!say()) { playChime(); return; }
-            setTimeout(() => { if (!started && !synth.speaking) playChime(); }, 450);
-            return;
-          }
-          if (!synth.speaking) playChime();
-        }, 420);
+          clearInterval(probe);
+          if (started || ended || speakingSeen) return;
+          playChime();
+        }, 700);
       }, 70);
     }
 
