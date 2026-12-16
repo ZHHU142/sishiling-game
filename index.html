@@ -783,17 +783,32 @@ select:focus, .field:focus {
   .deck-box span { font-size: 11px; }
   .season-token { width: 62px; height: 86px; font-size: 30px; }
   .actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .actions button { padding: 0 6px; font-size: 13px; }
+  .actions button { padding: 0 6px; font-size: 13px; align-self: center; }
+  /* 手机端手感：摸牌加高 1/4 便于点，结束回合压矮 1/4 防误触 */
+  .actions #drawBtn { min-height: calc(46px * 1.25); font-size: 14px; }
+  .actions #endBtn { min-height: calc(46px * 0.75); font-size: 12.5px; }
+  /* 手牌改成每行固定 5 张，卡片宽度按列平分容器、高度按比例自动跟随 */
   .hand {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    justify-items: center;
+    align-items: end;
+    gap: 6px;
     overflow-x: visible;
-    justify-content: center;
-    align-items: flex-end;
-    gap: 8px;
     min-height: 0;
     padding: 12px 2px 8px;
   }
-  .card { flex: 0 0 72px; width: 72px; height: 106px; }
+  .card {
+    flex: none;
+    width: 100%;
+    max-width: 96px;
+    height: auto;
+    aspect-ratio: 72 / 106;
+    padding: 7px 4px;
+    border-radius: 11px;
+  }
+  .card .big { font-size: clamp(17px, 4.6vw, 24px); }
+  .card .small { font-size: clamp(8.5px, 2.5vw, 10px); line-height: 1.3; }
 }
   </style>
 </head>
