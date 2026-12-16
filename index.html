@@ -784,9 +784,12 @@ select:focus, .field:focus {
   .season-token { width: 62px; height: 86px; font-size: 30px; }
   .actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .actions button { padding: 0 6px; font-size: 13px; align-self: center; }
-  /* 手机端手感：摸牌加高 1/4 便于点，结束回合压矮 1/4 防误触 */
-  .actions #drawBtn { min-height: calc(46px * 1.25); font-size: 14px; }
-  .actions #endBtn { min-height: calc(46px * 0.75); font-size: 12.5px; }
+  /* 手机端手感：摸牌 / 组令计分 / 节气效果加高 1/4 便于点，结束回合 / 重新开局压矮 1/4 防误触 */
+  .actions #drawBtn,
+  .actions #comboBtn,
+  .actions #skillBtn { min-height: calc(46px * 1.25); font-size: 14px; }
+  .actions #endBtn,
+  .actions #restartBtn { min-height: calc(46px * 0.75); font-size: 12.5px; }
   /* 手牌改成每行固定 5 张，卡片宽度按列平分容器、高度按比例自动跟随 */
   .hand {
     display: grid;
