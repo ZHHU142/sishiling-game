@@ -144,6 +144,42 @@ button, select { font: inherit; }
   text-shadow: 0 0 22px rgba(80, 210, 255, .45);
 }
 .setup p { color: var(--muted); line-height: 1.8; }
+.clock-select {
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(110, 220, 255, .35);
+  background: rgba(9, 18, 30, .9);
+  color: #cfe6ff;
+  font-size: 13px;
+}
+.clock-select:disabled { opacity: .55; cursor: not-allowed; }
+
+.turn-clock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 96px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(110, 220, 255, .45);
+  background: rgba(12, 30, 48, .85);
+  color: #a9e4ff;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+  transition: .2s;
+}
+.turn-clock.mine { border-color: rgba(120, 255, 210, .6); color: #b8ffe4; }
+.turn-clock.warn {
+  border-color: rgba(255, 120, 120, .75);
+  color: #ffb9b9;
+  animation: clockPulse 1s ease-in-out infinite;
+}
+@keyframes clockPulse {
+  50% { box-shadow: 0 0 22px -6px rgba(255, 110, 110, .8); }
+}
+
 .setup-row {
   display: flex;
   justify-content: center;
@@ -799,6 +835,15 @@ select:focus, .field:focus {
             <option value="3">3 人</option>
             <option value="4" selected>4 人</option>
           </select>
+          <label for="turnLimit">回合限时</label>
+          <select id="turnLimit">
+            <option value="30">30 秒</option>
+            <option value="60">60 秒</option>
+            <option value="90" selected>90 秒</option>
+            <option value="120">120 秒</option>
+            <option value="180">180 秒</option>
+            <option value="0">不限时</option>
+          </select>
           <input class="field" id="hostName" maxlength="6" placeholder="你的昵称">
           <button class="primary" id="createRoomBtn" type="button">创建房间</button>
         </div>
@@ -827,6 +872,7 @@ select:focus, .field:focus {
       <div class="room-bar" id="roomBar" hidden>
         房间码 <b id="roomBarCode">—</b>
         <span id="roomBarSeat">—</span>
+        <span class="turn-clock" id="turnClock" hidden>剩 90s</span>
         <button class="secondary" id="leaveBtn" type="button" style="min-height:34px;padding:0 12px;">退出房间</button>
       </div>
       <div class="topbar">
@@ -1505,6 +1551,13 @@ select:focus, .field:focus {
     let fxTitle = '';
     let lastRemoteFx = 0;
     let lastHandSig = '';
+    /* 回合倒计时（联机）：房主可调，默认 90 秒 */
+    let gameSeq = 0;
+    let clockTimer = null;
+    let clockDeadline = 0;
+    let clockTurnKey = '';
+    let clockFired = false;
+    let clockClientResend = null;
 
     const net = {
       mode: 'local',      // local | host | client
@@ -1515,6 +1568,7 @@ select:focus, .field:focus {
       seatByCid: {},
       occupied: false,
       total: 2,
+      turnLimit: 90,      // 回合限时（秒），0 = 不限时，房主可调
       names: [],
       connected: false
     };
@@ -1543,6 +1597,7 @@ select:focus, .field:focus {
     }
 
     function startGame(count, names) {
+      gameSeq += 1;
       stopFireworks();
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       const total = count || Number($('playerCount').value);
@@ -2740,6 +2795,7 @@ select:focus, .field:focus {
         playDeal();
       }
 
+      syncTurnClock();
       if (net.mode === 'host') broadcast();
     }
 
@@ -2747,6 +2803,84 @@ select:focus, .field:focus {
       const box = $('logBox');
       box.innerHTML = logLines.map((t) => '<p>' + t + '</p>').join('');
       box.scrollTop = box.scrollHeight;
+    }
+
+    /* ===== 回合倒计时 ===== */
+    function clockLimit() {
+      return net.turnLimit === 0 ? 0 : (Number(net.turnLimit) || 90);
+    }
+
+    function stopTurnClock() {
+      if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+      if (clockClientResend) { clearTimeout(clockClientResend); clockClientResend = null; }
+    }
+
+    function paintClock() {
+      const el = $('turnClock');
+      if (!el) return;
+      const limit = clockLimit();
+      if (!limit) {
+        el.textContent = '不限时';
+        el.className = 'turn-clock';
+        return;
+      }
+      const left = Math.max(0, Math.ceil((clockDeadline - Date.now()) / 1000));
+      const mine = !!(state && state.turn === net.myIndex);
+      el.textContent = (mine ? '你剩 ' : '剩 ') + left + 's';
+      el.className = 'turn-clock' + (mine ? ' mine' : '') + (left <= 10 ? ' warn' : '');
+    }
+
+    function fireTurnTimeout() {
+      if (!state || state.over) return;
+      const who = currentPlayer().name;
+      if (net.mode === 'host') {
+        log(who + ' 的回合超时（' + clockLimit() + ' 秒内未结束），已自动结束。');
+        runAction('end', []);
+      } else if (net.mode === 'client') {
+        /* 以房主计时为准；房主若被后台节流，稍后兜底催一次 */
+        clockClientResend = setTimeout(() => {
+          if (state && !state.over && state.turn === net.myIndex) {
+            sendToHost({ t: 'act', kind: 'end', ids: [] });
+          }
+        }, 1800);
+      }
+    }
+
+    function startTurnClock() {
+      stopTurnClock();
+      clockFired = false;
+      const limit = clockLimit();
+      if (!state || state.over || net.mode === 'local' || !limit) return;
+      clockDeadline = Date.now() + limit * 1000;
+      paintClock();
+      clockTimer = setInterval(() => {
+        if (!state || state.over) { stopTurnClock(); return; }
+        paintClock();
+        if (!clockFired && Date.now() >= clockDeadline) {
+          clockFired = true;
+          fireTurnTimeout();
+        }
+      }, 250);
+    }
+
+    function syncTurnClock() {
+      const limit = clockLimit();
+      const el = $('turnClock');
+      if (!el) return;
+      if (!state || state.over || net.mode === 'local' || !limit) {
+        el.hidden = true;
+        stopTurnClock();
+        clockTurnKey = '';
+        return;
+      }
+      el.hidden = false;
+      const key = gameSeq + '|' + state.turn;
+      if (key !== clockTurnKey) {
+        clockTurnKey = key;
+        startTurnClock();
+      } else {
+        paintClock();
+      }
     }
 
     /* ===== 行动入口：本地直接跑，房主跑并广播，客户端发给房主 ===== */
@@ -2902,6 +3036,7 @@ select:focus, .field:focus {
         result: sorted.map((pl) => ({ name: pl.name, score: pl.score })),
         fxSeq: fxSeq,
         fxTitle: fxTitle,
+        turnLimit: clockLimit(),
         log: logLines.slice(-45)
       };
     }
@@ -2924,6 +3059,7 @@ select:focus, .field:focus {
       const name = ($('hostName').value || '').trim().slice(0, 6) || '房主';
 
       net.total = total;
+      net.turnLimit = Number($('turnLimit').value);
       net.names = [name];
       net.myIndex = 0;
       net.room = randomRoom();
@@ -2998,7 +3134,7 @@ select:focus, .field:focus {
         const seat = net.seatByCid[cid];
         publish(topicOut(net.room), {
           t: 'welcome', to: cid, seat: seat, room: net.room,
-          total: net.total, names: net.names.slice()
+          total: net.total, names: net.names.slice(), turnLimit: clockLimit()
         });
         if (state && !state.over) {
           const snap = buildSnapshot(seat);
@@ -3103,6 +3239,7 @@ select:focus, .field:focus {
 
       if (msg.t === 'welcome') {
         net.mode = 'client';
+        if (typeof msg.turnLimit === 'number') net.turnLimit = msg.turnLimit;
         net.myIndex = msg.seat;
         net.total = msg.total;
         net.connected = true;
@@ -3127,6 +3264,9 @@ select:focus, .field:focus {
 
     function applySnapshot(snap) {
       const wasOver = !!(state && state.over);
+      const prevLimit = net.turnLimit;
+      if (typeof snap.turnLimit === 'number') net.turnLimit = snap.turnLimit;
+      if (prevLimit !== net.turnLimit) clockTurnKey = '';
       if (!snap.over) stopFireworks();
 
       state = {
