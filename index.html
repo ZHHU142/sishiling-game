@@ -2561,8 +2561,45 @@ select:focus, .field:focus {
     let audioUnlocked = false;
     let chimeFallbackReady = false;
 
+    /* 手机端的语音列表是异步加载的，先拿一次并监听变化，
+       否则念中文时会退回英文语音，听起来就是“没有声音” */
+    let zhVoice = null;
+
+    function isTouchDevice() {
+      return (navigator.maxTouchPoints || 0) > 0 ||
+        /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|MicroMessenger/i.test(navigator.userAgent || '');
+    }
+
+    function pickZhVoice(synth) {
+      if (zhVoice) return zhVoice;
+      try {
+        const voices = synth.getVoices ? synth.getVoices() : [];
+        if (!voices || !voices.length) return null;
+        zhVoice = voices.find((v) => /^(zh|cmn)/i.test(v.lang || '')) ||
+          voices.find((v) => /chinese|中文|普通话|putonghua|yue/i.test((v.name || '') + (v.voiceURI || ''))) ||
+          null;
+      } catch (e) {}
+      return zhVoice;
+    }
+
     function unlockAudioOnce() {
       ensureFireworkAudio();
+      try {
+        const synth = window.speechSynthesis;
+        if (synth) {
+          pickZhVoice(synth);
+          if (!synth.__voiceHooked) {
+            synth.__voiceHooked = true;
+            const onVoicesChanged = () => { zhVoice = null; pickZhVoice(synth); };
+            if ('onvoiceschanged' in synth) synth.onvoiceschanged = onVoicesChanged;
+            try { synth.addEventListener('voiceschanged', onVoicesChanged); } catch (e) {}
+            /* 部分安卓机要过一两秒才吐出语音列表，补两次 */
+            setTimeout(() => pickZhVoice(synth), 600);
+            setTimeout(() => pickZhVoice(synth), 1800);
+          }
+        }
+      } catch (e) {}
+
       if (audioUnlocked) return;
       audioUnlocked = true;
       try {
@@ -2574,9 +2611,6 @@ select:focus, .field:focus {
           warm.rate = 1;
           synth.speak(warm);
           if (synth.getVoices) synth.getVoices();
-          if (typeof synth.onvoiceschanged !== 'function') {
-            synth.onvoiceschanged = () => synth.getVoices();
-          }
         }
       } catch (e) {}
     }
@@ -2617,23 +2651,21 @@ select:focus, .field:focus {
       if (text === lastSpoken.text && now - lastSpoken.at < 900) return;
       lastSpoken = { text: text, at: now };
 
-      if (synth.speaking || synth.pending) synth.cancel();
+      const o = opt || {};
+      const touch = isTouchDevice();
+      const wasSpeaking = !!(synth.speaking || synth.pending);
+      if (wasSpeaking) synth.cancel();
       clearTimeout(speakTimer);
 
-      const o = opt || {};
-      speakTimer = setTimeout(() => {
+      const fire = (retried) => {
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = 'zh-CN';
         utterance.rate = o.rate || 1;
         utterance.pitch = o.pitch || 1.06;
         utterance.volume = 1;
 
-        // 手机上有时需要显式指定中文语音，否则会静默失败
-        try {
-          const voices = synth.getVoices ? synth.getVoices() : [];
-          const zh = voices.find((v) => /^zh([-_]|$)/i.test(v.lang));
-          if (zh) utterance.voice = zh;
-        } catch (e) {}
+        const zh = pickZhVoice(synth);
+        if (zh) utterance.voice = zh;
 
         let started = false;
         let ended = false;
@@ -2649,16 +2681,24 @@ select:focus, .field:focus {
           return;
         }
 
-        /* 只在确实没发出声音时补一记提示音，绝不把同一句重播一遍 */
+        /* 判定是否真的出声：onstart / onend / speaking 三路任一命中即算成功 */
         const probe = setInterval(() => {
           if (synth.speaking || synth.pending) speakingSeen = true;
         }, 40);
         setTimeout(() => {
           clearInterval(probe);
           if (started || ended || speakingSeen) return;
+          /* 手机端第一次常常被系统吞掉，允许静默重试一次；桌面端只补提示音 */
+          if (touch && !retried) {
+            try { synth.cancel(); } catch (e) {}
+            setTimeout(() => fire(true), 140);
+            return;
+          }
           playChime();
-        }, 700);
-      }, 70);
+        }, touch ? 900 : 700);
+      };
+
+      speakTimer = setTimeout(() => fire(false), wasSpeaking ? (touch ? 200 : 70) : 60);
     }
 
     function speakEffect(text) {
@@ -2839,7 +2879,17 @@ select:focus, .field:focus {
       const key = gameSeq + '|' + state.turn;
       if (key === lastTurnAnnounced) return;
       lastTurnAnnounced = key;
-      if (net.mode !== 'local' && state.turn !== net.myIndex) return;
+
+      if (net.mode !== 'local') {
+        const seat = net.myIndex;
+        const seatValid = typeof seat === 'number' && seat >= 0 && seat < state.players.length;
+        /* 座位号还没拿到时不做拦截，避免整局静音 */
+        if (seatValid && state.turn !== seat) return;
+      }
+
+      /* 手机端语音引擎经常被系统静音，先给一记提示音垫底，再播语音 */
+      playChime();
+      try { if (navigator.vibrate) navigator.vibrate(30); } catch (e) {}
       speakText('请出牌', { rate: 1.06, pitch: 1.04 });
     }
 
