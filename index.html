@@ -155,24 +155,30 @@ button, select { font: inherit; }
 }
 .clock-select:disabled { opacity: .55; cursor: not-allowed; }
 
-.turn-clock {
+/* 回合倒计时：显示在当前行动玩家的方框里 */
+.player-clock {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 96px;
-  padding: 4px 12px;
+  min-width: 66px;
+  padding: 3px 10px;
   border-radius: 999px;
   border: 1px solid rgba(110, 220, 255, .45);
-  background: rgba(12, 30, 48, .85);
+  background: rgba(9, 20, 34, .94);
   color: #a9e4ff;
+  font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: .04em;
+  letter-spacing: .03em;
   transition: .2s;
 }
-.turn-clock.mine { border-color: rgba(120, 255, 210, .6); color: #b8ffe4; }
-.turn-clock.warn {
-  border-color: rgba(255, 120, 120, .75);
+.player-clock.mine { border-color: rgba(120, 255, 210, .62); color: #b8ffe4; }
+.player-clock.warn {
+  border-color: rgba(255, 120, 120, .8);
   color: #ffb9b9;
   animation: clockPulse 1s ease-in-out infinite;
 }
@@ -514,11 +520,6 @@ select:focus, .field:focus {
   color: #fff;
   box-shadow: 0 0 20px -8px var(--cyan), inset 0 0 18px -12px var(--cyan);
 }
-/* 结束回合：与其它按钮同一套配色，宽度收窄到 2/3 并居中 */
-.actions .end {
-  width: 66%;
-  justify-self: center;
-}
 .actions button:disabled { opacity: .4; cursor: not-allowed; box-shadow: none; }
 
 /* ===== 日志 ===== */
@@ -551,6 +552,9 @@ select:focus, .field:focus {
   -webkit-backdrop-filter: blur(6px);
 }
 .modal-mask.show { display: grid; }
+.modal.confirm { width: min(430px, 100%); text-align: center; }
+.modal.confirm h3 { margin-bottom: 10px; }
+.confirm-text { color: var(--muted); font-size: 14px; line-height: 1.7; }
 .modal {
   width: min(680px, 100%);
   max-height: 86vh;
@@ -780,7 +784,6 @@ select:focus, .field:focus {
   .season-token { width: 62px; height: 86px; font-size: 30px; }
   .actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .actions button { padding: 0 6px; font-size: 13px; }
-  .actions .end { grid-column: span 2; width: 66%; justify-self: center; }
   .hand {
     flex-wrap: wrap;
     overflow-x: visible;
@@ -872,7 +875,6 @@ select:focus, .field:focus {
       <div class="room-bar" id="roomBar" hidden>
         房间码 <b id="roomBarCode">—</b>
         <span id="roomBarSeat">—</span>
-        <span class="turn-clock" id="turnClock" hidden>剩 90s</span>
         <button class="secondary" id="leaveBtn" type="button" style="min-height:34px;padding:0 12px;">退出房间</button>
       </div>
       <div class="topbar">
@@ -942,6 +944,17 @@ select:focus, .field:focus {
       <p>牌堆抽空后，所有玩家再完成最后一轮行动；任意玩家先到 100 分也会立即获胜。</p>
       <div class="modal-actions">
         <button class="primary" id="closeRules" type="button">知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-mask" id="restartModal">
+    <div class="modal confirm" role="dialog" aria-modal="true" aria-labelledby="restartTitle">
+      <h3 id="restartTitle">重新开局？</h3>
+      <p class="confirm-text" id="restartText">当前这局会作废，所有人的分数、手牌、节气状态都会清空，重新发牌。</p>
+      <div class="modal-actions">
+        <button class="secondary" id="restartCancel" type="button">继续这局</button>
+        <button class="primary" id="restartConfirm" type="button">重新开局</button>
       </div>
     </div>
   </div>
@@ -1558,6 +1571,7 @@ select:focus, .field:focus {
     let clockTurnKey = '';
     let clockFired = false;
     let clockClientResend = null;
+    let lastTurnAnnounced = '';
 
     const net = {
       mode: 'local',      // local | host | client
@@ -1843,6 +1857,7 @@ select:focus, .field:focus {
       const nextPlayer = state.players[nextIndex];
       let effectHint = '';
       let effectApplied = true;
+      let fxName = card.name === '夏至' ? '无懈可击' : card.name;
 
       switch (card.name) {
         case '雨水':
@@ -1965,20 +1980,19 @@ select:focus, .field:focus {
           log('冬至守藏：' + p.name + ' 获得一次干扰免疫。');
           break;
         case '秋分': {
-          let shieldIndex = state.players.findIndex((pl, idx) => idx === state.turn && pl.equinoxShield);
-          if (shieldIndex < 0) {
-            shieldIndex = state.players.findIndex((pl) => pl.equinoxShield);
-          }
+          /* 无懈可击只阻挡「别人」打出的秋分；自己打出的秋分不会被自己的标记挡掉 */
+          const shieldIndex = state.players.findIndex((pl, idx) => idx !== state.turn && pl.equinoxShield);
 
           if (shieldIndex >= 0) {
             const shieldPlayer = state.players[shieldIndex];
             shieldPlayer.equinoxShield = false;
-            effectHint = '无懈可击：' + shieldPlayer.name + ' 抵消了本次秋分结算。';
+            fxName = '无懈可击';
+            effectHint = '无懈可击：' + shieldPlayer.name + ' 用夏至的护佑抵消了 ' + p.name + ' 的秋分结算。';
             log(effectHint);
             break;
           }
 
-          log('秋分收官：本局立即结算。');
+          log('秋分收官：' + p.name + ' 打出秋分，本局立即结算。');
           showScoreFx('秋分');
           finishGame(null);
           return;
@@ -1991,10 +2005,7 @@ select:focus, .field:focus {
 
       render();
       if (effectHint) $('hintText').textContent = effectHint;
-      if (effectApplied) {
-        const fxTitle = card.name === '夏至' ? '无懈可击' : card.name;
-        showScoreFx(fxTitle);
-      }
+      if (effectApplied) showScoreFx(fxName);
     }
 
     function drawToHand(player, count) {
@@ -2763,9 +2774,12 @@ select:focus, .field:focus {
           const n = (pl.handCount != null) ? pl.handCount : (pl.hand ? pl.hand.length : 0);
           badges.push('<span class="badge">手牌 ' + n + '</span>');
         }
+        const showClock = idx === state.turn && net.mode !== 'local' && !state.over && clockLimit() > 0;
         return '<div class="player ' + (idx === state.turn ? 'active' : '') +
           '"><div class="player-name">' + pl.name + '</div>' +
           '<div class="score">' + pl.score + '</div>' +
+          (showClock ? '<span class="player-clock' + (idx === net.myIndex ? ' mine' : '') +
+            (clockLeft() <= 10 ? ' warn' : '') + '" id="pClock">' + clockText() + '</span>' : '') +
           '<div class="badges">' + badges.join('') + '</div></div>';
       }).join('');
 
@@ -2799,6 +2813,7 @@ select:focus, .field:focus {
       }
 
       syncTurnClock();
+      announceTurnStart();
       if (net.mode === 'host') broadcast();
     }
 
@@ -2818,19 +2833,42 @@ select:focus, .field:focus {
       if (clockClientResend) { clearTimeout(clockClientResend); clockClientResend = null; }
     }
 
+    /* 换人后提示当前出牌方；联机时只对轮到的人播报 */
+    function announceTurnStart() {
+      if (!state || state.over) return;
+      const key = gameSeq + '|' + state.turn;
+      if (key === lastTurnAnnounced) return;
+      lastTurnAnnounced = key;
+      if (net.mode !== 'local' && state.turn !== net.myIndex) return;
+      speakText('请出牌', { rate: 1.06, pitch: 1.04 });
+    }
+
+    function clockLeft() {
+      const limit = clockLimit();
+      if (!limit) return 0;
+      if (!clockDeadline) return limit;
+      return Math.max(0, Math.ceil((clockDeadline - Date.now()) / 1000));
+    }
+
+    function clockText() {
+      const limit = clockLimit();
+      if (!limit) return '不限时';
+      return '剩 ' + clockLeft() + 's';
+    }
+
     function paintClock() {
-      const el = $('turnClock');
+      const el = $('pClock');
       if (!el) return;
       const limit = clockLimit();
       if (!limit) {
         el.textContent = '不限时';
-        el.className = 'turn-clock';
+        el.className = 'player-clock';
         return;
       }
-      const left = Math.max(0, Math.ceil((clockDeadline - Date.now()) / 1000));
+      const left = clockLeft();
       const mine = !!(state && state.turn === net.myIndex);
-      el.textContent = (mine ? '你剩 ' : '剩 ') + left + 's';
-      el.className = 'turn-clock' + (mine ? ' mine' : '') + (left <= 10 ? ' warn' : '');
+      el.textContent = '剩 ' + left + 's';
+      el.className = 'player-clock' + (mine ? ' mine' : '') + (left <= 10 ? ' warn' : '');
     }
 
     function fireTurnTimeout() {
@@ -2868,15 +2906,11 @@ select:focus, .field:focus {
 
     function syncTurnClock() {
       const limit = clockLimit();
-      const el = $('turnClock');
-      if (!el) return;
       if (!state || state.over || net.mode === 'local' || !limit) {
-        el.hidden = true;
         stopTurnClock();
         clockTurnKey = '';
         return;
       }
-      el.hidden = false;
       const key = gameSeq + '|' + state.turn;
       if (key !== clockTurnKey) {
         clockTurnKey = key;
@@ -3391,7 +3425,19 @@ select:focus, .field:focus {
       net.myIndex = 0;
       startGame(Number($('playerCount').value));
     });
-    $('restartBtn').addEventListener('click', requestRestart);
+    /* 重新开局需二次确认，避免误触清空牌局 */
+    function closeRestartModal() {
+      const box = $('restartModal');
+      if (box) box.classList.remove('show');
+    }
+    $('restartBtn').addEventListener('click', () => {
+      if (!state) return;
+      if (!state.over) {
+        const txt = $('restartText');
+        if (txt) txt.textContent = '当前这局还没结束（' + currentPlayer().name + ' 的回合），重新开局会清空所有人的分数、手牌和节气状态。';
+      }
+      $('restartModal').classList.add('show');
+    });
     $('againBtn').addEventListener('click', requestRestart);
     $('createRoomBtn').addEventListener('click', () => createRoom(0));
     $('joinBtn').addEventListener('click', joinRoom);
@@ -3405,6 +3451,15 @@ select:focus, .field:focus {
     $('comboBtn').addEventListener('click', () => act('combo'));
     $('skillBtn').addEventListener('click', () => act('skill'));
     $('endBtn').addEventListener('click', () => act('end'));
+
+    $('restartCancel').addEventListener('click', closeRestartModal);
+    $('restartConfirm').addEventListener('click', () => {
+      closeRestartModal();
+      requestRestart();
+    });
+    $('restartModal').addEventListener('click', (e) => {
+      if (e.target === $('restartModal')) closeRestartModal();
+    });
 
     $('openRules').addEventListener('click', () => $('rulesModal').classList.add('show'));
     $('closeRules').addEventListener('click', () => $('rulesModal').classList.remove('show'));
