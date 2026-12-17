@@ -1602,7 +1602,11 @@ select:focus, .field:focus {
       total: 2,
       turnLimit: 90,      // 回合限时（秒），0 = 不限时，房主可调
       names: [],
-      connected: false
+      connected: false,
+      seq: 0,             // 房主：状态版本号，每次广播递增
+      lastSeq: 0,         // 客户端：已应用的最新版本号
+      lastStateAt: 0,     // 客户端：最近一次收到权威状态的时间
+      myName: ''
     };
 
     const $ = (id) => document.getElementById(id);
@@ -1630,7 +1634,11 @@ select:focus, .field:focus {
 
     function startGame(count, names) {
       gameSeq += 1;
+      clockTurnKey = '';
+      clockFired = false;
       stopFireworks();
+      if (net.mode === 'host') startHostHeartbeat();
+      else if (net.mode === 'client') startClientWatchdog();
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       const total = count || Number($('playerCount').value);
       const deck = makeDeck();
@@ -2946,11 +2954,12 @@ select:focus, .field:focus {
         log(who + ' 的回合超时（' + clockLimit() + ' 秒内未结束），已自动结束。');
         runAction('end', []);
       } else if (net.mode === 'client') {
-        /* 以房主计时为准；房主若被后台节流，稍后兜底催一次 */
+        /* 以房主计时为准：本地归零只代表“该问问房主了”，绝不自己切回合 */
+        requestSync(true);
         clockClientResend = setTimeout(() => {
-          if (state && !state.over && state.turn === net.myIndex) {
-            sendToHost({ t: 'act', kind: 'end', ids: [] });
-          }
+          if (!state || state.over) return;
+          if (state.turn === net.myIndex) sendToHost({ t: 'act', kind: 'end', ids: [] });
+          else requestSync(true);
         }, 1800);
       }
     }
@@ -3117,6 +3126,7 @@ select:focus, .field:focus {
       const sorted = state.players.slice().sort((a, b) => b.score - a.score);
       return {
         t: 'state',
+        seq: net.seq || 0,
         players: state.players.map((pl) => ({
           name: pl.name,
           score: pl.score,
@@ -3148,6 +3158,7 @@ select:focus, .field:focus {
 
     function broadcast() {
       if (net.mode !== 'host' || !state || !net.mqtt) return;
+      net.seq = (net.seq || 0) + 1;
       Object.keys(net.seatByCid).forEach((cid) => {
         const seat = net.seatByCid[cid];
         if (seat === undefined || seat === null) return;
@@ -3155,6 +3166,52 @@ select:focus, .field:focus {
         snap.to = cid;
         publish(topicOut(net.room), snap);
       });
+    }
+
+    /* ---------- 状态同步保障：房主心跳广播 + 客户端主动拉取 ---------- */
+    let syncRequestAt = 0;
+
+    /* 客户端发现状态落后时，主动向房主索要一份权威快照 */
+    function requestSync(force) {
+      if (net.mode !== 'client' || !net.mqtt) return;
+      const now = Date.now();
+      if (!force && now - syncRequestAt < 900) return;
+      syncRequestAt = now;
+      sendToHost({ t: 'sync' });
+    }
+
+    let hostHeartbeat = null;
+    function startHostHeartbeat() {
+      stopHostHeartbeat();
+      hostHeartbeat = setInterval(() => {
+        if (net.mode !== 'host' || !net.mqtt || !state) return;
+        const limit = clockLimit();
+        publish(topicOut(net.room), {
+          t: 'tick',
+          seq: net.seq || 0,
+          turn: state.turn,
+          over: !!state.over,
+          limit: limit,
+          remain: limit ? Math.max(0, Math.ceil((clockDeadline - Date.now()) / 1000)) : 0
+        });
+      }, 1500);
+    }
+    function stopHostHeartbeat() {
+      if (hostHeartbeat) { clearInterval(hostHeartbeat); hostHeartbeat = null; }
+    }
+
+    let clientWatchdog = null;
+    function startClientWatchdog() {
+      stopClientWatchdog();
+      /* 手机切后台回来常常错过广播：超过 4.5 秒没收到权威状态就主动补一次 */
+      clientWatchdog = setInterval(() => {
+        if (net.mode !== 'client' || !net.mqtt) return;
+        if (document.visibilityState !== 'visible') return;
+        if (Date.now() - (net.lastStateAt || 0) > 4500) requestSync(true);
+      }, 2000);
+    }
+    function stopClientWatchdog() {
+      if (clientWatchdog) { clearInterval(clientWatchdog); clientWatchdog = null; }
     }
 
     /* ---------- 房主 ---------- */
@@ -3185,6 +3242,12 @@ select:focus, .field:focus {
             let msg = null;
             try { msg = JSON.parse(payload.toString()); } catch (e) { return; }
             handleClientMessage(msg);
+          });
+
+          /* 房主页面被挂起后重连，重新订阅，否则收不到玩家动作 */
+          client.on('connect', () => {
+            if (net.mode !== 'host') return;
+            client.subscribe(topicIn(net.room));
           });
 
           client.subscribe(topicIn(net.room), (err) => {
@@ -3242,6 +3305,7 @@ select:focus, .field:focus {
           total: net.total, names: net.names.slice(), turnLimit: clockLimit()
         });
         if (state && !state.over) {
+          net.seq = (net.seq || 0) + 1;
           const snap = buildSnapshot(seat);
           snap.to = cid;
           publish(topicOut(net.room), snap);
@@ -3257,6 +3321,16 @@ select:focus, .field:focus {
           delete net.seatByCid[cid];
           if (state && net.mode === 'host') broadcast();
         }
+        return;
+      }
+
+      if (msg.t === 'sync') {
+        const seat = net.seatByCid[msg.cid];
+        if (seat === undefined || !state) return;
+        net.seq = (net.seq || 0) + 1;
+        const snap = buildSnapshot(seat);
+        snap.to = msg.cid;
+        publish(topicOut(net.room), snap);
         return;
       }
 
@@ -3304,26 +3378,39 @@ select:focus, .field:focus {
             onHostMessage(msg);
           });
 
-          client.subscribe(topicOut(net.room), (err) => {
-            if (err) {
-              setStatus('joinStatus', '订阅房间失败，请重试。', 'error');
-              return;
-            }
-            const sayHello = () => publish(topicIn(net.room), { t: 'hello', cid: net.cid, name: name });
-            sayHello();
-            setStatus('joinStatus', '已连接服务器，正在寻找房主…');
+          net.myName = name;
+          const sayHello = () => publish(topicIn(net.room), { t: 'hello', cid: net.cid, name: net.myName });
 
-            let tries = 0;
-            const timer = setInterval(() => {
-              if (net.connected) { clearInterval(timer); return; }
-              tries++;
-              if (tries > 3) {
-                clearInterval(timer);
-                setStatus('joinStatus', '没找到房主：确认房间码正确、房主页面还开着，并让房主重新发一次链接。', 'error');
+          const subscribeOut = (first) => {
+            client.subscribe(topicOut(net.room), (err) => {
+              if (err) {
+                if (first) setStatus('joinStatus', '订阅房间失败，请重试。', 'error');
                 return;
               }
               sayHello();
-            }, 2500);
+              requestSync(true);
+              if (!first) return;
+              setStatus('joinStatus', '已连接服务器，正在寻找房主…');
+
+              let tries = 0;
+              const timer = setInterval(() => {
+                if (net.connected) { clearInterval(timer); return; }
+                tries++;
+                if (tries > 3) {
+                  clearInterval(timer);
+                  setStatus('joinStatus', '没找到房主：确认房间码正确、房主页面还开着，并让房主重新发一次链接。', 'error');
+                  return;
+                }
+                sayHello();
+              }, 2500);
+            });
+          };
+          subscribeOut(true);
+
+          /* 手机切后台会掉线：重连后必须重新订阅 + 重新拉状态，否则会永远停在别人的回合 */
+          client.on('connect', () => {
+            if (net.mode !== 'client') return;
+            subscribeOut(false);
           });
         })
         .catch(() => {
@@ -3348,6 +3435,9 @@ select:focus, .field:focus {
         net.myIndex = msg.seat;
         net.total = msg.total;
         net.connected = true;
+        net.lastStateAt = Date.now();
+        startClientWatchdog();
+        requestSync(true);
         setStatus('joinStatus', '已加入房间 ' + msg.room + '，你是「' + msg.names[msg.seat] + '」，等待房主开局。', 'ok');
         return;
       }
@@ -3357,8 +3447,29 @@ select:focus, .field:focus {
         return;
       }
 
+      if (msg.t === 'tick') {
+        if (net.mode !== 'client') return;
+        const seq = typeof msg.seq === 'number' ? msg.seq : 0;
+        if (!state) { requestSync(true); return; }
+        /* 房主的新版本没收到 → 立刻拉快照（对手已经行动、你这边还停在旧回合） */
+        if (seq > (net.lastSeq || 0)) { requestSync(); return; }
+        if (msg.turn !== state.turn || !!msg.over !== !!state.over) { requestSync(true); return; }
+        /* 用房主的剩余秒数校准本地显示，避免两端倒计时越差越多 */
+        if (typeof msg.remain === 'number' && clockLimit() > 0) {
+          const left = clockLeft();
+          if (Math.abs(left - msg.remain) > 3) {
+            clockDeadline = Date.now() + msg.remain * 1000;
+            clockFired = false;
+            paintClock();
+          }
+        }
+        return;
+      }
+
       if (msg.t === 'toast') {
         $('hintText').textContent = msg.text || '';
+        /* 被房主判定“还没轮到你”，说明本地状态旧了，马上对齐 */
+        if ((msg.text || '').indexOf('还没轮到') >= 0) requestSync(true);
         return;
       }
 
@@ -3368,6 +3479,12 @@ select:focus, .field:focus {
     }
 
     function applySnapshot(snap) {
+      const seq = typeof snap.seq === 'number' ? snap.seq : 0;
+      /* 乱序到达的旧快照会把界面拉回上一回合，直接丢弃 */
+      if (seq && seq < (net.lastSeq || 0)) return;
+      if (seq) net.lastSeq = seq;
+      net.lastStateAt = Date.now();
+
       const wasOver = !!(state && state.over);
       const prevLimit = net.turnLimit;
       if (typeof snap.turnLimit === 'number') net.turnLimit = snap.turnLimit;
@@ -3396,6 +3513,15 @@ select:focus, .field:focus {
         finalTurnsLeft: snap.finalTurnsLeft,
         over: snap.over
       };
+
+      /* 座位兜底：座位号若与自己的名字对不上（加房顺序错乱），按名字找回来 */
+      if (net.mode === 'client' && net.myName) {
+        const cur = state.players[net.myIndex];
+        if (!cur || cur.name !== net.myName) {
+          const alt = state.players.findIndex((pl) => pl.name === net.myName);
+          if (alt >= 0) net.myIndex = alt;
+        }
+      }
 
       const me = state.players[net.myIndex];
       const myHand = snap.hand || [];
@@ -3533,6 +3659,11 @@ select:focus, .field:focus {
     $('closeRules').addEventListener('click', () => $('rulesModal').classList.remove('show'));
     $('rulesModal').addEventListener('click', (e) => {
       if (e.target === $('rulesModal')) $('rulesModal').classList.remove('show');
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      if (net.mode === 'client') requestSync(true);
     });
 
     window.addEventListener('beforeunload', () => {
