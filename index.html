@@ -436,7 +436,7 @@ select:focus, .field:focus {
   box-shadow: 0 8px 18px rgba(0, 0, 0, .45), 0 0 16px -8px var(--c);
   transition: transform .18s, box-shadow .18s, border-color .18s;
 }
-/* 发牌入场：只在手牌真正变化时触发（JS 临时加 .deal） */
+/* 发牌入场：仅新摸到的牌带 .fresh */
 /* 只有本次新摸到的牌入场，原有手牌不重播 */
 .card.fresh { animation: cardDealIn .46s cubic-bezier(.2, .9, .25, 1) backwards; animation-delay: calc(var(--fi, 0) * 45ms); }
 /* 呼吸光晕用伪元素，避免和 hover / 选中动效打架 */
@@ -2611,6 +2611,7 @@ select:focus, .field:focus {
 
     function unlockAudioOnce() {
       ensureFireworkAudio();
+      if (audioUnlocked) return;
       try {
         const synth = window.speechSynthesis;
         if (synth) {
@@ -2889,15 +2890,19 @@ select:focus, .field:focus {
       if (net.mode === 'local') {
         $('switchBar').style.display = '';
         $('switchBar').style.gridTemplateColumns = 'repeat(' + state.players.length + ', minmax(0, 1fr))';
-        $('switchBar').innerHTML = state.players.map((pl, idx) =>
+        const switchHtml = state.players.map((pl, idx) =>
           '<button type="button" class="switch-btn ' + (idx === state.turn ? 'active' : '') +
           '" data-switch="' + idx + '">切换到 ' + pl.name + '</button>'
         ).join('');
+        if (render._switchHtml !== switchHtml) {
+          $('switchBar').innerHTML = switchHtml;
+          render._switchHtml = switchHtml;
+        }
       } else {
         $('switchBar').style.display = 'none';
       }
 
-      $('playersBox').innerHTML = state.players.map((pl, idx) => {
+      const playersHtml = state.players.map((pl, idx) => {
         const badges = [];
         if (idx === state.turn) badges.push('<span class="badge">行动中</span>');
         if (net.mode !== 'local' && idx === net.myIndex) badges.push('<span class="badge extra">你</span>');
@@ -2919,27 +2924,58 @@ select:focus, .field:focus {
             (clockLeft() <= 10 ? ' warn' : '') + '" id="pClock">' + clockText() + '</span>' : '') +
           '<div class="badges">' + badges.join('') + '</div></div>';
       }).join('');
+      if (render._playersHtml !== playersHtml) {
+        $('playersBox').innerHTML = playersHtml;
+        render._playersHtml = playersHtml;
+      }
 
       const locked = !canAct();
       /* 与上一帧比对：新增的牌才播放入场动画，其余牌原地不动 */
+      /* 手牌做增量更新：复用已有 DOM 节点，只新增/删除变化的牌。
+         这样没变的牌不会被重建，光晕动画不会重启，手机端也不会整块重绘 */
       const prevIds = render._prevIds || null;
       const sameTurn = render._prevTurn === state.turn;
+      const box = $('handBox');
+      const existing = new Map();
+      Array.from(box.children).forEach((el) => { if (el.dataset && el.dataset.id) existing.set(el.dataset.id, el); });
+      const keep = new Set();
       let freshSeq = 0;
-      const handHtml = hand.map((card) => {
-        const isSel = selected.has(card.id) ? ' selected' : '';
-        /* 只有“同一玩家摸到新牌”才播入场；换人时整手牌直接就位，不再闪现 */
-        const isFresh = !prevIds ? true : (sameTurn && !prevIds.has(card.id));
-        const freshCls = isFresh ? ' fresh' : '';
-        const fiStyle = isFresh ? ' style="--fi:' + (freshSeq++) + '"' : '';
-        return '<button type="button" class="card ' + card.cls + isSel + freshCls + '" data-id="' + card.id + '"' +
-          fiStyle + (locked ? ' disabled' : '') + '>' +
-          '<span class="big">' + card.name + '</span>' +
-          '<span class="small">' + card.desc + '</span>' +
-        '</button>';
-      }).join('');
+      const wantOrder = [];
+      hand.forEach((card) => {
+        keep.add(card.id);
+        let el = existing.get(card.id);
+        if (!el) {
+          el = document.createElement('button');
+          el.type = 'button';
+          el.dataset.id = card.id;
+          el.innerHTML = '<span class="big"></span><span class="small"></span>';
+          /* 只有“同一玩家摸到新牌”才播入场；换人时整手牌直接就位，不再闪现 */
+          const isFresh = !prevIds ? true : (sameTurn && !prevIds.has(card.id));
+          if (isFresh) {
+            el.classList.add('fresh');
+            el.style.setProperty('--fi', String(freshSeq++));
+            el.addEventListener('animationend', () => el.classList.remove('fresh'), { once: true });
+          }
+        }
+        const sel = selected.has(card.id) ? ' selected' : '';
+        const cls = 'card ' + card.cls + sel + (el.classList.contains('fresh') ? ' fresh' : '');
+        if (el.className !== cls) el.className = cls;
+        const big = el.firstElementChild;
+        const small = el.lastElementChild;
+        if (big && big.textContent !== card.name) big.textContent = card.name;
+        if (small && small.textContent !== card.desc) small.textContent = card.desc;
+        if (el.disabled !== locked) el.disabled = locked;
+        wantOrder.push(el);
+      });
+      Array.from(box.children).forEach((el) => {
+        if (!el.dataset || !keep.has(el.dataset.id)) el.remove();
+      });
+      /* 按目标顺序摆放（appendChild 对已有节点只是移动，不会重建） */
+      wantOrder.forEach((el, idx) => {
+        if (box.children[idx] !== el) box.insertBefore(el, box.children[idx] || null);
+      });
       render._prevIds = new Set(hand.map((card) => card.id));
       render._prevTurn = state.turn;
-      $('handBox').innerHTML = handHtml;
 
       $('drawBtn').disabled = locked;
       $('comboBtn').disabled = locked;
