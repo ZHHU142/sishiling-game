@@ -2590,6 +2590,7 @@ select:focus, .field:focus {
     /* 手机端的语音列表是异步加载的，先拿一次并监听变化，
        否则念中文时会退回英文语音，听起来就是“没有声音” */
     let zhVoice = null;
+    let voiceProbed = false;
 
     function isTouchDevice() {
       return (navigator.maxTouchPoints || 0) > 0 ||
@@ -2598,6 +2599,8 @@ select:focus, .field:focus {
 
     function pickZhVoice(synth) {
       if (zhVoice) return zhVoice;
+      if (voiceProbed) return null;
+      voiceProbed = true;
       try {
         const voices = synth.getVoices ? synth.getVoices() : [];
         if (!voices || !voices.length) return null;
@@ -2616,18 +2619,20 @@ select:focus, .field:focus {
           pickZhVoice(synth);
           if (!synth.__voiceHooked) {
             synth.__voiceHooked = true;
-            const onVoicesChanged = () => { zhVoice = null; pickZhVoice(synth); };
+            const onVoicesChanged = () => { zhVoice = null; voiceProbed = false; pickZhVoice(synth); };
             if ('onvoiceschanged' in synth) synth.onvoiceschanged = onVoicesChanged;
             try { synth.addEventListener('voiceschanged', onVoicesChanged); } catch (e) {}
             /* 部分安卓机要过一两秒才吐出语音列表，补两次 */
-            setTimeout(() => pickZhVoice(synth), 600);
-            setTimeout(() => pickZhVoice(synth), 1800);
+            setTimeout(() => { voiceProbed = false; pickZhVoice(synth); }, 600);
+            setTimeout(() => { voiceProbed = false; pickZhVoice(synth); }, 1800);
           }
         }
       } catch (e) {}
 
       if (audioUnlocked) return;
       audioUnlocked = true;
+      /* 只有手机需要“预热解锁”；桌面端这一声会同步阻塞首次点击 */
+      if (!isTouchDevice()) return;
       try {
         const synth = window.speechSynthesis;
         if (synth) {
@@ -2647,9 +2652,12 @@ select:focus, .field:focus {
 
     /* 每次点击/触摸都刷新“允许发声”的许可窗，并把错过的播报补上 */
     function onUserGesture() {
+      /* 桌面浏览器没有“必须手势才能发声”的限制，这里直接跳过，
+         否则每次点击都会向语音队列塞一条静音语音，反而拖慢操作 */
+      if (!isTouchDevice()) return;
       lastGestureAt = Date.now();
       const synth = window.speechSynthesis;
-      if (synth && !synth.speaking && !synth.pending && Date.now() - keepAliveAt > 1500) {
+      if (synth && !synth.speaking && !synth.pending && Date.now() - keepAliveAt > 3000) {
         keepAliveAt = Date.now();
         try {
           const warm = new SpeechSynthesisUtterance(' ');
@@ -2787,8 +2795,11 @@ select:focus, .field:focus {
         }, touch ? 900 : 700);
       };
 
-      /* 关键：同步调用，不能包在 setTimeout 里，否则手机端判定为“非用户手势”直接静默 */
-      fire(false);
+      /* 手机端必须同步（同一手势栈内才允许发声）；
+         桌面端改为异步，避免 Windows 语音引擎同步阻塞主线程，导致点按钮“卡一下” */
+      if (touch) fire(false);
+      else if (window.requestIdleCallback) requestIdleCallback(() => fire(false), { timeout: 600 });
+      else setTimeout(() => fire(false), 0);
     }
 
     function speakEffect(text) {
