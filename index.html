@@ -2645,6 +2645,54 @@ select:focus, .field:focus {
       document.addEventListener(evt, unlockAudioOnce, { passive: true });
     });
 
+    /* 每次点击/触摸都刷新“允许发声”的许可窗，并把错过的播报补上 */
+    function onUserGesture() {
+      lastGestureAt = Date.now();
+      const synth = window.speechSynthesis;
+      if (synth && !synth.speaking && !synth.pending && Date.now() - keepAliveAt > 1500) {
+        keepAliveAt = Date.now();
+        try {
+          const warm = new SpeechSynthesisUtterance(' ');
+          warm.volume = 0.001;
+          warm.lang = 'zh-CN';
+          warm.rate = 10;
+          synth.speak(warm);
+        } catch (e) {}
+      }
+      if (pendingSpeak && Date.now() - pendingSpeakAt < 8000) {
+        const text = pendingSpeak;
+        pendingSpeak = '';
+        pendingSpeakAt = 0;
+        lastSpoken = { text: '', at: 0 };
+        /* 必须同步播，隔了 setTimeout 就又不算“用户手势”了 */
+        speakText(text, { rate: 1.04, pitch: 1.06, force: true });
+      }
+    }
+    ['pointerdown', 'touchstart', 'click'].forEach((evt) => {
+      document.addEventListener(evt, onUserGesture, { passive: true, capture: true });
+    });
+
+    /* 连续两次都出不了声时，给一条可点的救命提示 */
+    function showVoiceHint() {
+      if ($('voiceHint') || document.visibilityState !== 'visible') return;
+      const btn = document.createElement('button');
+      btn.id = 'voiceHint';
+      btn.type = 'button';
+      btn.textContent = '🔊 没听到声音？点这里开启语音';
+      btn.style.cssText = 'display:block;margin:0 0 10px;padding:9px 12px;border-radius:11px;'
+        + 'border:1px solid rgba(110,220,255,.5);background:rgba(12,30,48,.94);color:#a9e4ff;'
+        + 'font-size:12.5px;font-weight:700;cursor:pointer;';
+      btn.addEventListener('click', () => {
+        playChime();
+        lastSpoken = { text: '', at: 0 };
+        pendingSpeak = '';
+        speakText('语音已开启', { rate: 1, pitch: 1.05, force: true });
+        setTimeout(() => btn.remove(), 1500);
+      });
+      const anchor = $('gamePanel') || $('setupPanel') || document.body;
+      anchor.insertBefore(btn, anchor.firstChild);
+    }
+
     // 语音被系统静音时的兜底提示音
     function playChime() {
       const ctx = ensureFireworkAudio();
@@ -2666,6 +2714,11 @@ select:focus, .field:focus {
 
     let speakTimer = null;
     let lastSpoken = { text: '', at: 0 };
+    let lastGestureAt = 0;
+    let pendingSpeak = '';
+    let pendingSpeakAt = 0;
+    let voiceFailCount = 0;
+    let keepAliveAt = 0;
 
     function speakText(text, opt) {
       if (!text) return;
@@ -2674,13 +2727,17 @@ select:focus, .field:focus {
 
       /* 去重：同一个名称 900ms 内只播一次，避免本地播报与重复调用叠音 */
       const now = Date.now();
-      if (text === lastSpoken.text && now - lastSpoken.at < 900) return;
+      const o = opt || {};
+      if (!o.force && text === lastSpoken.text && now - lastSpoken.at < 1800) return;
       lastSpoken = { text: text, at: now };
 
-      const o = opt || {};
+      /* 手机端只有在“用户点击的同一调用栈”里才允许发声。
+         不在手势里就记下来，等玩家下次点屏幕时补播一次。 */
+      if (isTouchDevice() && now - lastGestureAt > 400) { pendingSpeak = text; pendingSpeakAt = now; }
+      else pendingSpeak = '';
       const touch = isTouchDevice();
-      const wasSpeaking = !!(synth.speaking || synth.pending);
-      if (wasSpeaking) synth.cancel();
+      /* 不做 cancel：手机端 cancel 后紧接的 speak 常被直接丢弃，
+         短句排队朗读更稳，最多延迟一两秒 */
       clearTimeout(speakTimer);
 
       const fire = (retried) => {
@@ -2713,18 +2770,25 @@ select:focus, .field:focus {
         }, 40);
         setTimeout(() => {
           clearInterval(probe);
-          if (started || ended || speakingSeen) return;
+          if (started || ended || speakingSeen) {
+            voiceFailCount = 0;
+            return;
+          }
           /* 手机端第一次常常被系统吞掉，允许静默重试一次；桌面端只补提示音 */
           if (touch && !retried) {
             try { synth.cancel(); } catch (e) {}
             setTimeout(() => fire(true), 140);
             return;
           }
+          voiceFailCount += 1;
+          if (touch && voiceFailCount >= 2) showVoiceHint();
+          pendingSpeak = pendingSpeak || text;
           playChime();
         }, touch ? 900 : 700);
       };
 
-      speakTimer = setTimeout(() => fire(false), wasSpeaking ? (touch ? 200 : 70) : 60);
+      /* 关键：同步调用，不能包在 setTimeout 里，否则手机端判定为“非用户手势”直接静默 */
+      fire(false);
     }
 
     function speakEffect(text) {
@@ -2998,10 +3062,30 @@ select:focus, .field:focus {
     }
 
     /* ===== 行动入口：本地直接跑，房主跑并广播，客户端发给房主 ===== */
+    /* 联机客户端：在“点击的这一下”先把组合/节气名念出来。
+       房主确认后回传的特效播报会因去重而不会重复念，手机端也不会因为失去手势而静默。 */
+    function prefetchSpeakFor(kind, ids) {
+      if (!state) return;
+      try {
+        const p = currentPlayer();
+        if (!p) return;
+        const cards = p.hand.filter((c) => ids.indexOf(c.id) >= 0);
+        if (!cards.length) return;
+        if (kind === 'skill') {
+          speakEffect(cards[0].name);
+          return;
+        }
+        if (kind !== 'combo') return;
+        const best = evaluateCombo(cards);
+        if (best && best.valid && best.name) speakEffect(best.name);
+      } catch (e) {}
+    }
+
     function act(kind) {
       if (!state || state.over) return;
       const ids = Array.from(selected);
       if (net.mode === 'client') {
+        prefetchSpeakFor(kind, ids);
         sendToHost({ t: 'act', kind: kind, ids: ids });
         return;
       }
